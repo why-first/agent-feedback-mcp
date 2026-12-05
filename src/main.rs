@@ -6,19 +6,21 @@ use agent_feedback_mcp::config::{self, Config};
 use agent_feedback_mcp::mcp;
 use agent_feedback_mcp::store::Store;
 use agent_feedback_mcp::tools::Server;
-use anyhow::{Result, bail};
+use anyhow::Result;
 
 const HELP: &str = "agent-feedback-mcp: collects structured friction findings from coding agents
 
 Usage:
   agent-feedback-mcp
       Run the MCP server over standard input and output
-  agent-feedback-mcp summary [--repo NAME]
+  agent-feedback-mcp summary [--repo NAME|PATH] [--since DAY]
       Count iterations and open findings by place, kind and consequence
-  agent-feedback-mcp findings [--repo NAME] [--status open|addressed|all] [--kind KIND] [--where TEXT]
+  agent-feedback-mcp findings [--repo NAME|PATH] [--since DAY] [--status open|addressed|all] [--kind KIND] [--where TEXT]
       List findings with their ids (default: open ones)
-  agent-feedback-mcp address ID...
-      Mark findings as addressed
+  agent-feedback-mcp repos
+      List the repositories with open findings
+  agent-feedback-mcp address ID... [--note TEXT]
+      Mark findings as addressed, with a note such as the link to an issue
   agent-feedback-mcp purge
       Delete addressed findings; the iterations stay
   agent-feedback-mcp check
@@ -35,11 +37,12 @@ fn main() -> ExitCode {
     let result = match args.first().map(String::as_str) {
         None | Some("serve") => serve().map(|()| String::new()),
         Some("summary") => {
-            Filter::repo_only(rest).and_then(|f| Ok(cli::summary(&Store::new().load()?, &f)))
+            Filter::for_summary(rest).and_then(|f| Ok(cli::summary(&Store::new().load()?, &f)))
         }
         Some("findings") => {
             Filter::parse(rest).and_then(|f| Ok(cli::findings(&Store::new().load()?, &f)))
         }
+        Some("repos") => Store::new().load().map(|d| cli::repos(&d)),
         Some("address") => address(rest),
         Some("purge") => Store::new()
             .purge_addressed()
@@ -73,10 +76,8 @@ fn serve() -> Result<()> {
     Ok(())
 }
 
-fn address(ids: &[String]) -> Result<String> {
-    if ids.is_empty() {
-        bail!("give at least one finding id");
-    }
-    Store::new().address(ids)?;
+fn address(args: &[String]) -> Result<String> {
+    let (ids, note) = cli::address_arguments(args)?;
+    Store::new().address(&ids, note.as_deref())?;
     Ok(format!("addressed {} findings\n", ids.len()))
 }

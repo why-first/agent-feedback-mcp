@@ -3,7 +3,7 @@
 //! A line is either an iteration with its findings or a note that findings are addressed. Only `purge` rewrites the
 //! file, and only to drop addressed findings.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::PathBuf;
@@ -25,6 +25,8 @@ pub struct Finding {
     pub evidence: String,
     pub change: String,
     pub addressed: bool,
+    /// What the person who addressed the finding wrote down, such as the link to an issue.
+    pub note: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -124,6 +126,7 @@ fn iteration(record: &Value) -> Option<Iteration> {
                         evidence: text(f, "evidence"),
                         change: text(f, "change"),
                         addressed: false,
+                        note: String::new(),
                     })
                     .collect()
             })
@@ -173,7 +176,7 @@ impl Store {
     /// Every iteration in the order it was recorded, with the addressed findings marked.
     pub fn load(&self) -> Result<Dataset> {
         let mut dataset = Dataset::default();
-        let mut addressed = HashSet::new();
+        let mut addressed: HashMap<String, String> = HashMap::new();
         for (number, line) in self.lines()?.iter().enumerate() {
             let Ok(record) = serde_json::from_str::<Value>(line) else {
                 eprintln!(
@@ -184,7 +187,10 @@ impl Store {
                 continue;
             };
             if record.get("addressed").is_some() {
-                addressed.extend(strings(&record, "addressed"));
+                let note = text(&record, "note");
+                for id in strings(&record, "addressed") {
+                    addressed.insert(id, note.clone());
+                }
             } else if let Some(iteration) = iteration(&record) {
                 dataset.iterations.push(iteration);
             }
@@ -194,13 +200,16 @@ impl Store {
             .iter_mut()
             .flat_map(|i| i.findings.iter_mut())
         {
-            finding.addressed = addressed.contains(&finding.id);
+            if let Some(note) = addressed.get(&finding.id) {
+                finding.addressed = true;
+                finding.note.clone_from(note);
+            }
         }
         Ok(dataset)
     }
 
-    /// Mark findings as addressed; every id must exist.
-    pub fn address(&self, ids: &[String]) -> Result<()> {
+    /// Mark findings as addressed, with an optional note; every id must exist.
+    pub fn address(&self, ids: &[String], note: Option<&str>) -> Result<()> {
         let dataset = self.load()?;
         let known: HashSet<&str> = dataset
             .iterations
@@ -210,7 +219,11 @@ impl Store {
         if let Some(unknown) = ids.iter().find(|id| !known.contains(id.as_str())) {
             bail!("unknown finding id: {unknown}");
         }
-        self.append(&json!({"ts": timestamp(), "addressed": ids}))
+        let mut record = json!({"ts": timestamp(), "addressed": ids});
+        if let Some(note) = note {
+            record["note"] = json!(note);
+        }
+        self.append(&record)
     }
 
     /// Remove the addressed findings and the notes about them; iterations stay, so rates remain correct.

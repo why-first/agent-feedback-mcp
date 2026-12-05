@@ -1,0 +1,6 @@
+id: REQ-0019
+name: Repositories Are Found and Named by Folder
+area: evaluation
+description: >-
+  A command lists the repositories that have open findings, the most affected first with the day of their last feedback, and wherever a repository is named, the absolute path of a folder in it names it as well.
+rationale: A review concentrates on one repository, so it must find the one that has feedback, and the folder a person works in names its repository without knowing its identity.

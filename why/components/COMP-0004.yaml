@@ -3,7 +3,7 @@ name: Command Line
 purpose: Starts the server and offers the commands with which a person or a skill evaluates the findings and checks the configuration.
 scope:
 - Dispatches the subcommands and reports failures with an exit code.
-- Prints the summary, the list of findings and the configuration check.
+- Prints the summary, the list of findings, the repositories with open findings and the configuration check.
 - Marks findings as addressed and purges them on request.
 out_of_scope:
 - description: Collecting findings from agents.
@@ -23,3 +23,5 @@ requirements:
 - REQ-0013
 - REQ-0014
 - REQ-0015
+- REQ-0018
+- REQ-0019

@@ -92,20 +92,25 @@ A repository with feedback switched off is answered with `disabled`, and the age
 The findings are one JSON Lines file, `~/.agent-feedback-mcp/data/findings.jsonl`. The executable reads them for you:
 
 ```bash
-agent-feedback-mcp summary [--repo NAME]
-agent-feedback-mcp findings [--repo NAME] [--status open|addressed|all] [--kind KIND] [--where TEXT]
-agent-feedback-mcp address ID...
+agent-feedback-mcp summary [--repo NAME|PATH] [--since DAY]
+agent-feedback-mcp findings [--repo NAME|PATH] [--since DAY] [--status open|addressed|all] [--kind KIND] [--where TEXT]
+agent-feedback-mcp repos
+agent-feedback-mcp address ID... [--note TEXT]
 agent-feedback-mcp purge
 agent-feedback-mcp check
 ```
 
 - `summary` shows how many iterations there were and how many were smooth, then ranks the places that caused open findings by count and worst consequence, with their kinds. The top of that list is the first thing to change. It also lists what helped, which should survive a cleanup.
-- `findings` lists the findings with their ids, evidence and proposed change. It shows open ones unless you ask for others.
-- `address` marks findings as addressed after you changed something. They stay visible as a baseline: a new finding for the same place afterwards means the change did not hold.
+- `findings` lists the findings with their ids, evidence and proposed change, and the note of an addressed one. It shows open ones unless you ask for others.
+- `--repo` takes `owner/name`, the bare name, or the absolute path of a folder in the repository. `--since DAY` (`2026-11-29`) limits `summary` and `findings` to iterations from that day on, which shows whether a change held.
+- `repos` lists the repositories that have open findings, the most affected first.
+- `address` marks findings as addressed after you changed something, with an optional note such as the link to the issue that took them over. They stay visible as a baseline: a new finding for the same place afterwards means the change did not hold.
 - `purge` deletes addressed findings. The iterations stay, so the rate of smooth iterations remains correct.
 - `check` validates the configuration and shows what it holds. Run it after you edit `feedback.yaml`.
 
-A skill that evaluates the findings in a dialog, and that extends the kinds or the exceptions when the findings call for it, is planned.
+## The review skill
+
+[`skills/feedback-review`](skills/feedback-review/SKILL.md) evaluates the findings of one repository in a dialog. It clusters them, and for each cluster you decide: a GitHub issue in that repository, an exception, a dismissal, or collecting more. It also extends the kinds and the exceptions of `feedback.yaml` when the findings call for it. An issue contains only what is in the repository: no paths outside it, no customer names and no secrets, not even the names of environment variables. Copy or link the folder into the skills folder of your agent, for example `~/.claude/skills/`.
 
 ## Privacy
 

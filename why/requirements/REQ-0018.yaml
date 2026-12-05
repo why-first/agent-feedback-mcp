@@ -1,0 +1,6 @@
+id: REQ-0018
+name: Evaluation Can Start at a Day
+area: evaluation
+description: >-
+  The summary and the list of findings can be limited to iterations from a given day on, and a value that is not a day is refused.
+rationale: Comparing the period before a change with the period after it shows whether the change held.

@@ -26,6 +26,8 @@ pub struct Filter {
     pub status: Status,
     pub kind: Option<String>,
     pub place: Option<String>,
+    /// A day, `2026-11-29`: only iterations from that day on.
+    pub since: Option<String>,
 }
 
 fn options(args: &[String], allowed: &[&str]) -> Result<Vec<(String, String)>> {
@@ -41,13 +43,43 @@ fn options(args: &[String], allowed: &[&str]) -> Result<Vec<(String, String)>> {
     Ok(pairs)
 }
 
+/// A repository by name, or by the absolute path of a folder in it.
+fn repository(value: &str) -> String {
+    if Path::new(value).is_absolute() {
+        identity::of(Path::new(value))
+    } else {
+        value.to_string()
+    }
+}
+
+fn day(value: &str) -> Result<String> {
+    let digits = |range: std::ops::Range<usize>| {
+        value
+            .get(range)
+            .is_some_and(|part| part.bytes().all(|b| b.is_ascii_digit()))
+    };
+    if value.len() == 10
+        && digits(0..4)
+        && digits(5..7)
+        && digits(8..10)
+        && value.as_bytes()[4] == b'-'
+        && value.as_bytes()[7] == b'-'
+    {
+        Ok(value.to_string())
+    } else {
+        bail!("--since takes a day like 2026-11-29")
+    }
+}
+
 impl Filter {
-    /// The options of `findings`: `--repo`, `--status`, `--kind` and `--where`.
+    /// The options of `findings`: `--repo`, `--since`, `--status`, `--kind` and `--where`.
     pub fn parse(args: &[String]) -> Result<Filter> {
-        let mut filter = Filter::repo_only(&[])?;
-        for (flag, value) in options(args, &["--repo", "--status", "--kind", "--where"])? {
+        let mut filter = Filter::for_summary(&[])?;
+        let allowed = ["--repo", "--since", "--status", "--kind", "--where"];
+        for (flag, value) in options(args, &allowed)? {
             match flag.as_str() {
-                "--repo" => filter.repo = Some(value),
+                "--repo" => filter.repo = Some(repository(&value)),
+                "--since" => filter.since = Some(day(&value)?),
                 "--kind" => filter.kind = Some(value),
                 "--where" => filter.place = Some(value),
                 _ => {
@@ -63,16 +95,21 @@ impl Filter {
         Ok(filter)
     }
 
-    /// The only option of `summary`: `--repo`.
-    pub fn repo_only(args: &[String]) -> Result<Filter> {
+    /// The options of `summary`: `--repo` and `--since`.
+    pub fn for_summary(args: &[String]) -> Result<Filter> {
         let mut filter = Filter {
             repo: None,
             status: Status::Open,
             kind: None,
             place: None,
+            since: None,
         };
-        if let Some((_, value)) = options(args, &["--repo"])?.pop() {
-            filter.repo = Some(value);
+        for (flag, value) in options(args, &["--repo", "--since"])? {
+            if flag == "--repo" {
+                filter.repo = Some(repository(&value));
+            } else {
+                filter.since = Some(day(&value)?);
+            }
         }
         Ok(filter)
     }
@@ -81,6 +118,10 @@ impl Filter {
         self.repo
             .as_ref()
             .is_none_or(|repo| identity::matches(&iteration.repo, repo))
+            && self
+                .since
+                .as_ref()
+                .is_none_or(|since| iteration.ts.as_str() >= since.as_str())
     }
 
     fn takes_finding(&self, finding: &Finding) -> bool {
@@ -200,6 +241,29 @@ fn open_findings(open: &[&Finding]) -> String {
     out
 }
 
+/// The arguments of `address`: finding ids and an optional `--note TEXT`.
+pub fn address_arguments(args: &[String]) -> Result<(Vec<String>, Option<String>)> {
+    let mut ids = Vec::new();
+    let mut note = None;
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
+        if arg == "--note" {
+            match args.next().map(|text| text.trim()) {
+                Some(text) if !text.is_empty() => note = Some(text.to_string()),
+                _ => bail!("--note needs a text"),
+            }
+        } else if arg.starts_with("--") {
+            bail!("unknown option: {arg}");
+        } else {
+            ids.push(arg.clone());
+        }
+    }
+    if ids.is_empty() {
+        bail!("give at least one finding id");
+    }
+    Ok((ids, note))
+}
+
 /// The findings that match the filter, one block each.
 #[must_use]
 pub fn findings(dataset: &Dataset, filter: &Filter) -> String {
@@ -232,6 +296,9 @@ pub fn findings(dataset: &Dataset, filter: &Filter) -> String {
                 finding.evidence,
                 finding.change
             );
+            if !finding.note.is_empty() {
+                let _ = writeln!(out, "  note: {}", finding.note);
+            }
         }
     }
     if out.is_empty() {
@@ -239,6 +306,30 @@ pub fn findings(dataset: &Dataset, filter: &Filter) -> String {
     } else {
         out
     }
+}
+
+/// The repositories with open findings, the most affected first.
+#[must_use]
+pub fn repos(dataset: &Dataset) -> String {
+    let mut repos: BTreeMap<&str, (usize, &str)> = BTreeMap::new();
+    for iteration in &dataset.iterations {
+        let entry = repos.entry(&iteration.repo).or_default();
+        entry.0 += iteration.findings.iter().filter(|f| !f.addressed).count();
+        entry.1 = iteration.ts.get(..10).unwrap_or(&iteration.ts);
+    }
+    let mut repos: Vec<(&str, (usize, &str))> = repos
+        .into_iter()
+        .filter(|(_, (open, _))| *open > 0)
+        .collect();
+    repos.sort_by(|a, b| b.1.0.cmp(&a.1.0).then(a.0.cmp(b.0)));
+    if repos.is_empty() {
+        return "no open findings\n".to_string();
+    }
+    let mut out = String::from("repository | open findings | last feedback\n");
+    for (repo, (open, last)) in repos {
+        let _ = writeln!(out, "  {repo} | {open} | {last}");
+    }
+    out
 }
 
 /// What a valid configuration contains.

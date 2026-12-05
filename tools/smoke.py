@@ -148,10 +148,14 @@ def main() -> None:
 
         summary = run(binary, env, "summary")
         assert "iterations: 2, smooth: 1 (50%)" in summary and "  ci.yml | 1 | extra-steps | slow-ci" in summary, summary
+        assert run(binary, env, "repos").startswith("repository | open findings | last feedback\n  example-org/demo | 1 | "), "repos"
+        assert run(binary, env, "summary", "--repo", str(demo / "src")) == summary, "a folder names its repository"
+        assert run(binary, env, "summary", "--since", "2999-01-01") == "no feedback collected yet\n", "since"
         listing = run(binary, env, "findings")
         identifier = listing.split(" | ", 1)[0]
         assert "example-org/demo" in listing and "evidence: waited" in listing, listing
-        assert run(binary, env, "address", identifier) == "addressed 1 findings\n"
+        assert run(binary, env, "address", identifier, "--note", "issue 7") == "addressed 1 findings\n"
+        assert "  note: issue 7\n" in run(binary, env, "findings", "--status", "addressed"), "note"
         assert "findings: 0 open, 1 addressed" in run(binary, env, "summary")
         assert run(binary, env, "purge") == "removed 1 addressed findings\n"
         assert "findings: 0 open, 0 addressed" in run(binary, env, "summary")

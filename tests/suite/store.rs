@@ -59,9 +59,9 @@ fn addressed_findings_are_marked_and_unknown_ids_are_refused() {
     let fixture = Fixture::new();
     let ids = two_iterations(&fixture);
     let store = fixture.store();
-    let error = store.address(&["nope.1".to_string()]).unwrap_err();
+    let error = store.address(&["nope.1".to_string()], None).unwrap_err();
     assert!(error.to_string().contains("unknown finding id: nope.1"));
-    store.address(&[ids[0].clone()]).unwrap();
+    store.address(&[ids[0].clone()], None).unwrap();
     let dataset = store.load().unwrap();
     assert!(dataset.iterations[0].findings[0].addressed);
     assert!(!dataset.iterations[0].findings[1].addressed);
@@ -74,7 +74,7 @@ fn purge_removes_addressed_findings_and_keeps_every_iteration() {
     let ids = two_iterations(&fixture);
     let store = fixture.store();
     assert_eq!(store.purge_addressed().unwrap(), 0);
-    store.address(&[ids[0].clone()]).unwrap();
+    store.address(&[ids[0].clone()], None).unwrap();
     assert_eq!(store.purge_addressed().unwrap(), 1);
     let dataset = store.load().unwrap();
     assert_eq!(dataset.iterations.len(), 2);
