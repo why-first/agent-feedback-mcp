@@ -1,0 +1,8 @@
+id: DEC-0003
+name: Exceptions Are Advice, Not a Filter
+context: >-
+  Some topics must not be reported again, for example a decided trade-off such as the compile time of Rust, or something another tool already evaluates. A hard filter would have to decide from the words of a finding whether it touches such a topic, but words are ambiguous: an acronym can also be an ordinary word.
+decision: >-
+  Exceptions are short statements in the configuration that the server hands to the agent in its instructions. The server never drops a finding because of its text. When a finding on an excepted topic is stored anyway, the evaluation shows it and the statement is refined.
+rationale: >-
+  A filter that silently discards real findings is worse than an occasional unwanted one, and the feedback loop of the evaluation corrects the statements where the agent did not follow them.

@@ -1,0 +1,27 @@
+# Copy to ~/.agent-feedback-mcp/feedback.yaml (or $AGENT_FEEDBACK_MCP_HOME/feedback.yaml). Without the file, the
+# defaults shown here apply. Findings are written to the data directory next to it and never sent anywhere.
+
+# Whether agents are asked for feedback in repositories without an entry under `repos`.
+enabled: true
+
+# The kinds of findings an agent can choose from, by the lever you would pull: id and a one-line hint. `other`
+# always exists. At most 12; every kind costs tokens in each session.
+kinds:
+  missing-context: needed information was not where it should be, or not available at all
+  stale-context: documentation, a rule or a configuration was outdated or misleading
+  unclear-requirement: the task left open what was wanted, so a decision or a question was needed
+  tool-gap: a tool was missing, unsuitable, too noisy or too slow for the job
+  late-failure: a check, gate or hook failed late, after work it could have prevented
+  rework: own work had to be redone for a reason that was avoidable
+  environment: setup, permissions, dependencies or slow commands got in the way
+
+# Topics that are decided or handled elsewhere. Agents are told not to report them; name the scope in the
+# statement. At most 10 statements of up to 160 characters; every one costs tokens in each session.
+exceptions: []
+  # - Use of the why MCP is evaluated by its own feedback tool.
+  # - In Rust repositories, compile time and the choice of language are decided.
+
+# Switch feedback on or off for single repositories, by `owner/name` of the origin remote or by name only.
+repos: {}
+  # why-first/why-mcp:
+  #   enabled: false

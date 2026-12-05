@@ -1,0 +1,8 @@
+id: DEC-0004
+name: Agents See One Tool; Evaluation Runs as Commands
+context: >-
+  Reading, addressing and deleting findings and changing the kinds are done by a person or a skill in a dialog, never by the agent that works in a repository. Every tool that the server offers is described in the context of every session of every agent, so each additional tool costs tokens that the feedback is meant to save.
+decision: >-
+  The server offers the agent the single tool submit. Evaluating, addressing and purging findings are subcommands of the same executable, which a skill calls, and kinds, exceptions and repository switches are plain entries of the configuration file that a skill edits and then validates with the check command.
+rationale: >-
+  The agents pay for exactly one small tool definition, the executable alone owns the format of the stored findings, and the configuration stays a file that a person can read and change by hand, comments included.

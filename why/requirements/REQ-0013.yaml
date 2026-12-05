@@ -1,0 +1,9 @@
+id: REQ-0013
+name: Summary Counts Open Findings
+area: evaluation
+description: >-
+  The summary states the number of iterations, the share of smooth ones and the open and addressed findings, ranks the places that caused open findings by count and worst consequence with their kinds, counts the kinds and consequences, and lists what helped, optionally for one repository.
+rationale: The ranking by place shows which document, tool or rule to change first, and what helped shows what must not be removed.
+decisions:
+- DEC-0002
+- DEC-0004

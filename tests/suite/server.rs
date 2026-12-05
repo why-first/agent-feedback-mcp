@@ -1,0 +1,224 @@
+use std::fs;
+use std::path::Path;
+
+use agent_feedback_mcp::mcp;
+use serde_json::{Value, json};
+
+use crate::support::{Fixture, finding, submit};
+
+const DEFAULTS: &str = "";
+
+fn tree(root: &Path) -> Vec<(String, Vec<u8>)> {
+    let mut entries = Vec::new();
+    let mut folders = vec![root.to_path_buf()];
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+            } else {
+                entries.push((path.display().to_string(), fs::read(&path).unwrap()));
+            }
+        }
+    }
+    entries.sort();
+    entries
+}
+
+fn lines(fixture: &Fixture) -> Vec<Value> {
+    fs::read_to_string(fixture.data().join("findings.jsonl"))
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect()
+}
+
+// @verifies REQ-0006
+#[test]
+fn the_server_offers_one_tool_and_answers_ok() {
+    let fixture = Fixture::new();
+    let repo = fixture.checkout("demo", None);
+    let mut server = fixture.server(DEFAULTS);
+    let request = |method: &str| json!({"jsonrpc": "2.0", "id": 1, "method": method});
+    let answer = mcp::handle(&mut server, &request("tools/list")).unwrap();
+    let tools = answer["result"]["tools"].as_array().unwrap();
+    assert_eq!(tools.len(), 1);
+    assert_eq!(tools[0]["name"], "submit");
+    assert_eq!(
+        submit(&mut server, &repo, &json!({"smooth": true})).unwrap(),
+        "ok"
+    );
+    assert!(
+        mcp::handle(
+            &mut server,
+            &json!({"jsonrpc": "2.0", "method": "notifications/initialized"})
+        )
+        .is_none()
+    );
+    assert_eq!(
+        mcp::handle(&mut server, &request("ping")).unwrap()["result"],
+        json!({})
+    );
+    assert_eq!(
+        mcp::handle(&mut server, &request("nope")).unwrap()["error"]["code"],
+        -32601
+    );
+}
+
+// @verifies REQ-0003, REQ-0011
+#[test]
+fn an_iteration_is_stored_with_what_the_server_adds() {
+    let fixture = Fixture::new();
+    let repo = fixture.checkout("demo", Some("git@github.com:Example-Org/Demo.git"));
+    let mut server = fixture.server(DEFAULTS);
+    let initialize = json!({"jsonrpc": "2.0", "id": 1, "method": "initialize",
+        "params": {"protocolVersion": "2025-06-18", "clientInfo": {"name": "codex", "version": "1"}}});
+    let _ = mcp::handle(&mut server, &initialize).unwrap();
+    submit(
+        &mut server,
+        &repo,
+        &json!({"findings": [finding("stale-context"), finding("other")], "helped": ["for_files named the owner"]}),
+    )
+    .unwrap();
+    submit(&mut server, &repo, &json!({"smooth": true})).unwrap();
+    let records = lines(&fixture);
+    assert_eq!(records.len(), 2);
+    assert_eq!(records[0]["repo"], "example-org/demo");
+    assert_eq!(records[0]["client"], "codex");
+    assert_eq!(records[0]["ref"], "abc123");
+    assert_eq!(records[0]["smooth"], false);
+    assert!(records[0]["ts"].as_str().unwrap().ends_with('Z'));
+    let id = records[0]["id"].as_str().unwrap();
+    assert_eq!(records[0]["findings"][1]["id"], format!("{id}.2"));
+    assert_eq!(records[0]["helped"], json!(["for_files named the owner"]));
+    assert_eq!(records[1]["smooth"], true);
+    assert_ne!(records[1]["id"], records[0]["id"]);
+}
+
+// @verifies REQ-0003
+#[test]
+fn an_iteration_is_either_smooth_or_has_one_to_five_complete_findings() {
+    let fixture = Fixture::new();
+    let repo = fixture.checkout("demo", None);
+    let mut server = fixture.server(DEFAULTS);
+    let mut fails = |rest: Value| submit(&mut server, &repo, &rest).unwrap_err().to_string();
+    assert!(fails(json!({})).contains("smooth=true or 1 to 5 findings"));
+    assert!(
+        fails(json!({"smooth": true, "findings": [finding("rework")]}))
+            .contains("without findings")
+    );
+    let six: Vec<Value> = (0..6).map(|_| finding("rework")).collect();
+    assert!(fails(json!({"findings": six})).contains("at most 5"));
+    let mut incomplete = finding("rework");
+    incomplete.as_object_mut().unwrap().remove("evidence");
+    assert!(fails(json!({"findings": [incomplete]})).contains("evidence is required"));
+    let mut vague = finding("rework");
+    vague["consequence"] = json!("terrible");
+    assert!(fails(json!({"findings": [vague]})).contains("unknown consequence"));
+    assert!(fails(json!({"smooth": true, "helped": ["a", "b", "c"]})).contains("at most 2"));
+    assert!(fails(json!({"smooth": true, "ref": ""})).contains("ref is required"));
+    assert!(!fixture.data().join("findings.jsonl").exists());
+    let relative = server.call(
+        "submit",
+        &json!({"repo": "demo", "ref": "x", "smooth": true}),
+    );
+    assert!(relative.unwrap_err().to_string().contains("absolute path"));
+}
+
+// @verifies REQ-0004
+#[test]
+fn the_kinds_come_from_the_configuration_and_other_always_exists() {
+    let fixture = Fixture::new();
+    let repo = fixture.checkout("demo", None);
+    let mut server = fixture.server("kinds:\n  slow-ci: the pipeline took long\n");
+    let tools = server.tools().unwrap();
+    let schema = &tools[0]["inputSchema"]["properties"]["findings"]["items"]["properties"]["kind"];
+    assert_eq!(schema["enum"], json!(["slow-ci", "other"]));
+    let description = tools[0]["description"].as_str().unwrap();
+    assert!(description.contains("    - slow-ci: the pipeline took long\n"));
+    assert!(description.contains("    - other: "));
+    assert!(!description.contains("{KINDS}") && !description.contains("stale-context"));
+    submit(
+        &mut server,
+        &repo,
+        &json!({"findings": [finding("slow-ci"), finding("other")]}),
+    )
+    .unwrap();
+    let error = submit(
+        &mut server,
+        &repo,
+        &json!({"findings": [finding("rework")]}),
+    )
+    .unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("unknown kind `rework`; use one of: slow-ci, other")
+    );
+}
+
+// @verifies REQ-0005
+#[test]
+fn exceptions_are_told_to_the_agent_and_never_filter_findings() {
+    let fixture = Fixture::new();
+    let repo = fixture.checkout("demo", None);
+    let mut server = fixture.server("exceptions:\n  - Compile time of Rust is decided.\n");
+    let initialize = json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}});
+    let answer = mcp::handle(&mut server, &initialize).unwrap();
+    let instructions = answer["result"]["instructions"].as_str().unwrap();
+    assert!(instructions.contains("DO NOT REPORT"));
+    assert!(instructions.contains("- Compile time of Rust is decided.\n"));
+    let mut excepted = finding("environment");
+    excepted["evidence"] = json!("Compile time of Rust is decided, yet slow");
+    submit(&mut server, &repo, &json!({"findings": [excepted]})).unwrap();
+    assert_eq!(lines(&fixture)[0]["findings"].as_array().unwrap().len(), 1);
+    let plain = fixture.server(DEFAULTS).instructions();
+    assert!(!plain.contains("DO NOT REPORT") && !plain.contains('{'));
+}
+
+// @verifies REQ-0007
+#[test]
+fn a_disabled_repository_is_answered_with_disabled_and_stores_nothing() {
+    let fixture = Fixture::new();
+    let quiet = fixture.checkout("quiet", Some("https://github.com/example-org/quiet.git"));
+    let loud = fixture.checkout("loud", Some("https://github.com/example-org/loud.git"));
+    let config = "enabled: true\nrepos:\n  example-org/quiet:\n    enabled: false\n";
+    let mut server = fixture.server(config);
+    assert_eq!(
+        submit(&mut server, &quiet, &json!({"smooth": true})).unwrap(),
+        "disabled"
+    );
+    assert!(!fixture.data().exists());
+    assert_eq!(
+        submit(&mut server, &loud, &json!({"smooth": true})).unwrap(),
+        "ok"
+    );
+
+    let mut off = fixture.server("enabled: false\nrepos:\n  loud:\n    enabled: true\n");
+    assert_eq!(
+        submit(&mut off, &quiet, &json!({"smooth": true})).unwrap(),
+        "disabled"
+    );
+    assert_eq!(
+        submit(&mut off, &loud, &json!({"smooth": true})).unwrap(),
+        "ok"
+    );
+}
+
+// @verifies REQ-0001
+#[test]
+fn the_checkout_is_not_changed_by_a_submission() {
+    let fixture = Fixture::new();
+    let repo = fixture.checkout("demo", Some("git@github.com:example-org/demo.git"));
+    fs::write(repo.join("README.md"), "# Demo\n").unwrap();
+    let before = tree(&repo);
+    let mut server = fixture.server(DEFAULTS);
+    submit(
+        &mut server,
+        &repo,
+        &json!({"findings": [finding("rework")]}),
+    )
+    .unwrap();
+    submit(&mut server, &repo, &json!({"smooth": true})).unwrap();
+    assert_eq!(tree(&repo), before);
+}

@@ -1,0 +1,6 @@
+id: REQ-0009
+name: Works Without a Configuration File
+area: config
+description: >-
+  Without a configuration file or with an empty one the server uses the default kinds, no exceptions and feedback on for every repository, and the example configuration states exactly these defaults.
+rationale: The server is useful right after installation, and the example never drifts from the behavior.

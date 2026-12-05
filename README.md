@@ -1,0 +1,127 @@
+# Agent Feedback MCP
+
+**Friction that nobody reports stays friction. This server lets coding agents report it after each iteration.**
+
+Agent Feedback MCP collects structured feedback from coding agents about their work in a repository: what cost effort, where the cause sits and what to change. Evaluated over many iterations, the findings show which documents, rules, tools and gates cost the most tokens and time, so that you can remove the friction instead of guessing.
+
+It is experimental. It is one small executable that never writes to your repositories and sends nothing anywhere.
+
+## What an agent can do with it
+
+| Tool | Use |
+|---|---|
+| `submit` | Report one finished iteration: either `smooth` when nothing got in the way, or one to five findings. The answer is `ok`, or `disabled` when feedback is off for the repository. |
+
+It is the only tool on purpose: every tool definition costs tokens in every session. A finding is an observed event, not a rating:
+
+| Field | Meaning |
+|---|---|
+| `kind` | The lever to change, from the list in your configuration (for example `stale-context` or `tool-gap`), or `other`. |
+| `where` | The file, tool, rule or command that caused it. This is what findings are counted by. |
+| `consequence` | `noticed` (no real effort lost), `extra-steps` (additional reads, calls or retries), `rework` or `blocked`. |
+| `evidence` | What happened, concretely. |
+| `change` | What to change where, so that it does not happen again. |
+
+Besides, `submit` takes the absolute path of the repository folder (`repo`), a reference to the iteration (`ref`, a commit hash or an issue number) and at most two things that `helped` and should stay as they are. The server adds the time, the client name and the session, and names the repository by the `owner/name` of its origin remote.
+
+The instructions of the server tell the agent to call `submit` once after each finished issue, also when nothing got in the way: a smooth iteration is data too, because it makes the rate of friction computable. Put the same rule into the instructions of your agents, for example: "After each finished issue, call `submit` of the `agent-feedback` server."
+
+## Install
+
+Agent Feedback MCP is one native executable without dependencies for macOS and Linux (Apple Silicon and Intel, x86-64 and ARM64). There is no Windows build.
+
+1. Download the archive for your platform from the [latest release](https://github.com/why-first/agent-feedback-mcp/releases/latest): `agent-feedback-mcp-vX.Y.Z-aarch64-apple-darwin.tar.gz`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu` or `aarch64-unknown-linux-gnu`. Check it against `SHA256SUMS`, unpack it and put `agent-feedback-mcp` where you keep programs, for example `~/.local/bin`.
+
+   ```bash
+   tar -xzf agent-feedback-mcp-v0.1.0-aarch64-apple-darwin.tar.gz
+   install -m 755 agent-feedback-mcp-v0.1.0-aarch64-apple-darwin/agent-feedback-mcp ~/.local/bin/
+   ```
+
+   The macOS executable is not notarized yet. If macOS blocks it, remove the quarantine mark once: `xattr -d com.apple.quarantine ~/.local/bin/agent-feedback-mcp`.
+
+   With [mise](https://mise.jdx.dev) you can install a release and pin its version instead:
+
+   ```bash
+   mise use --global github:why-first/agent-feedback-mcp@0.1.0
+   ```
+
+   Register the shim `~/.local/share/mise/shims/agent-feedback-mcp` in step 3, so that the registration survives updates.
+
+2. Optionally create your configuration. Without it, the defaults apply. `~/.agent-feedback-mcp` holds everything that belongs to your machine: `feedback.yaml` and the collected `data/`. Set `AGENT_FEEDBACK_MCP_HOME` to use another place. The archive contains `feedback.example.yaml` to start from, and [this repository](feedback.example.yaml) too.
+
+3. Register the server with your agent. The command is always the path to the executable, without arguments.
+
+To build it yourself instead: `cargo build --release` produces `target/release/agent-feedback-mcp`.
+
+### Claude Code
+
+```bash
+claude mcp add --scope user agent-feedback -- ~/.local/bin/agent-feedback-mcp
+```
+
+### Codex
+
+In `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.agent-feedback]
+command = "/home/you/.local/bin/agent-feedback-mcp"
+```
+
+### Any other client
+
+Every client that can start a stdio MCP server works: give it the command `agent-feedback-mcp` with its full path and no arguments. The executable writes only protocol messages to standard output.
+
+## Configuration
+
+`feedback.yaml` has four optional parts. [`feedback.example.yaml`](feedback.example.yaml) shows the defaults.
+
+| Key | Use |
+|---|---|
+| `enabled` | Whether agents are asked for feedback in repositories without an entry under `repos`. Default `true`. |
+| `kinds` | The kinds of findings by the lever you would pull: an id and a one-line hint each. `other` always exists. At most 12. |
+| `exceptions` | Short statements about topics that are decided or handled elsewhere, for example "In Rust repositories, compile time and the choice of language are decided." At most 10 of up to 160 characters. |
+| `repos` | Switch feedback on or off for single repositories, by `owner/name` of the origin remote or by name alone, ignoring case. |
+
+Kinds and exceptions are sent to the agent in every session, which is why they are limited: every entry costs tokens. Exceptions are advice, not a filter. The server tells the agents not to report these topics, and it stores whatever they submit. If a finding on an excepted topic shows up anyway, refine the statement.
+
+A repository with feedback switched off is answered with `disabled`, and the agent stops calling for the rest of the session.
+
+## Evaluating the findings
+
+The findings are one JSON Lines file, `~/.agent-feedback-mcp/data/findings.jsonl`. The executable reads them for you:
+
+```bash
+agent-feedback-mcp summary [--repo NAME]
+agent-feedback-mcp findings [--repo NAME] [--status open|addressed|all] [--kind KIND] [--where TEXT]
+agent-feedback-mcp address ID...
+agent-feedback-mcp purge
+agent-feedback-mcp check
+```
+
+- `summary` shows how many iterations there were and how many were smooth, then ranks the places that caused open findings by count and worst consequence, with their kinds. The top of that list is the first thing to change. It also lists what helped, which should survive a cleanup.
+- `findings` lists the findings with their ids, evidence and proposed change. It shows open ones unless you ask for others.
+- `address` marks findings as addressed after you changed something. They stay visible as a baseline: a new finding for the same place afterwards means the change did not hold.
+- `purge` deletes addressed findings. The iterations stay, so the rate of smooth iterations remains correct.
+- `check` validates the configuration and shows what it holds. Run it after you edit `feedback.yaml`.
+
+A skill that evaluates the findings in a dialog, and that extends the kinds or the exceptions when the findings call for it, is planned.
+
+## Privacy
+
+Findings contain what agents write about your work, so they stay on your machine: in `~/.agent-feedback-mcp/data`, never in a repository, and nothing is ever sent anywhere. The server opens no network port.
+
+## Development
+
+```bash
+mise install && mise run setup    # tools and locked dependencies
+mise run test                     # unit and integration tests
+mise run format                   # rustfmt, Ruff and shfmt
+mise run build                    # the release executable in target/release
+```
+
+The Why of this repository is in [`why/`](why/README.md): requirements, decisions and components, checked by the [Why ruleset](https://github.com/christianpflugradt/repository-catalog/blob/main/docs/why.md).
+
+## License
+
+[Apache-2.0](LICENSE)

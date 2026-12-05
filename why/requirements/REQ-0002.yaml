@@ -1,0 +1,8 @@
+id: REQ-0002
+name: Stdio Server Without Network Port
+area: serving
+description: >-
+  The MCP server speaks only over standard input and output and opens no network port, and nothing it collects is sent anywhere.
+rationale: A tool that agents start for themselves must not open a network port or move private findings off the machine.
+test_exemption: >-
+  The native-smoke and release-smoke rules run the MCP session of the built executable over standard input and output; the absence of a network listener is a property of the code that no assertion can show.

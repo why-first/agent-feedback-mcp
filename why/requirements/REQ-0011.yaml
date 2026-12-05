@@ -1,0 +1,6 @@
+id: REQ-0011
+name: Findings Are Stored Locally and Append Only
+area: store
+description: >-
+  Every accepted iteration is appended as one line to a findings file in the data directory next to the configuration, in submission order, and a line that cannot be read is skipped when the findings are read.
+rationale: The history of friction is the evidence for every later improvement and must survive crashes and concurrent sessions.

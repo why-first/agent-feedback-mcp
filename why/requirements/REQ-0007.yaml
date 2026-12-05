@@ -1,0 +1,6 @@
+id: REQ-0007
+name: Feedback Can Be Switched Off
+area: config
+description: >-
+  A global setting turns feedback on or off, an entry per repository overrides it, and a submission for a repository without feedback is answered with disabled and stores nothing.
+rationale: A repository that no longer needs feedback must stop costing tokens without touching the repository itself.

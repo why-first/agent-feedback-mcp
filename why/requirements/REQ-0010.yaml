@@ -1,0 +1,6 @@
+id: REQ-0010
+name: Configuration Limits Keep Sessions Cheap
+area: config
+description: >-
+  The configuration allows at most twelve kinds and ten exceptions of at most 160 characters each, and rejects malformed kinds, exceptions and settings with a message that names the problem.
+rationale: Kinds and exceptions are sent to the agent in every session, so unbounded lists would defeat the purpose of the server.

@@ -1,0 +1,17 @@
+{
+  "root": "dist",
+  "targets": {
+    "aarch64-apple-darwin": [
+      "agent-feedback-mcp-v{version}-aarch64-apple-darwin.tar.gz"
+    ],
+    "x86_64-apple-darwin": [
+      "agent-feedback-mcp-v{version}-x86_64-apple-darwin.tar.gz"
+    ],
+    "x86_64-unknown-linux-gnu": [
+      "agent-feedback-mcp-v{version}-x86_64-unknown-linux-gnu.tar.gz"
+    ],
+    "aarch64-unknown-linux-gnu": [
+      "agent-feedback-mcp-v{version}-aarch64-unknown-linux-gnu.tar.gz"
+    ]
+  }
+}

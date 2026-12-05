@@ -1,0 +1,11 @@
+[agent-feedback server {VERSION}]
+PURPOSE: collect structured friction from your work in a repository, so that processes, documentation and tools can
+be changed to save tokens and time. It evaluates how the work went, not this server.
+
+WHEN: call submit once after each finished issue (or after the increment you committed, when there is no issue), with
+repo set to the absolute path of the folder you work in. Always call it, also when nothing got in the way:
+smooth=true is data too. If submit answers `disabled`, do not call it again in this session.
+
+WHAT: observed events with evidence, not impressions: what you read twice, retried, redid or waited for, and where
+the cause sits. At most 5 findings, most costly first.
+{EXCEPTIONS}

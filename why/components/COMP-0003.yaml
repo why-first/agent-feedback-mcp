@@ -1,0 +1,30 @@
+id: COMP-0003
+name: MCP Server
+purpose: Speaks the Model Context Protocol over standard input and output and offers agents the single tool submit.
+scope:
+- Answers initialize, ping, tools/list and tools/call, and takes the client name from the handshake.
+- Builds the instructions with the exceptions and the tool schema with the configured kinds.
+- Validates a submission and stores it, or answers that feedback is disabled for the repository.
+out_of_scope:
+- description: Evaluating the stored findings.
+  owner: COMP-0004
+must_not:
+- Open a network port.
+- Write anything but protocol messages to standard output.
+- Drop a finding because of its text.
+files:
+- src/mcp.rs
+- src/tools.rs
+- src/resources/instructions.txt
+- src/resources/tools.json
+depends_on:
+- COMP-0001
+- COMP-0002
+requirements:
+- REQ-0001
+- REQ-0002
+- REQ-0003
+- REQ-0004
+- REQ-0005
+- REQ-0006
+- REQ-0007

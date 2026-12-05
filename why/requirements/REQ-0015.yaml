@@ -1,0 +1,6 @@
+id: REQ-0015
+name: Configuration Check
+area: evaluation
+description: >-
+  A check command validates the configuration and reports what it holds, and fails with the problem when it is invalid.
+rationale: Changing the configuration, by hand or by a skill, must be verifiable before agents rely on it.

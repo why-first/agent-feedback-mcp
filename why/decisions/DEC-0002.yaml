@@ -1,0 +1,8 @@
+id: DEC-0002
+name: Findings Are Observed Events, Not Scores
+context: >-
+  Agents asked to rate their work on a scale tend to answer with a similar middling number whatever happened, and a perfect score is neither the goal nor informative. What can be acted on is where effort was lost and what to change.
+decision: >-
+  An agent reports a short list of findings, each an observed event with the kind of lever to change, the place that caused it, a consequence on a ladder of observable effects, the evidence and a proposed change. An iteration without friction is reported as smooth. What helped may be added in at most two entries. The agent is not asked to rate its work or the value of the feedback.
+rationale: >-
+  Agents remember concrete events better than they judge, evidence makes a finding checkable, and the place makes findings countable across iterations. Smooth iterations supply the denominator for the rate of friction, and what helped protects rules and documents that a cleanup would otherwise remove. The value of collecting is read from the share of smooth iterations instead of asking the agent, who would be biased towards saving itself the effort.

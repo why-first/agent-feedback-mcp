@@ -1,0 +1,8 @@
+id: REQ-0006
+name: One Tool, Short Answers
+area: submission
+description: >-
+  The server offers exactly one tool, submit, which answers only ok or disabled, and the server adds the time, the client name, the session and the repository name itself.
+rationale: Every tool definition and every answer costs tokens in each session, so the feedback must cost as little as possible.
+decisions:
+- DEC-0004

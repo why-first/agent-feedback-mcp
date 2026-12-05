@@ -1,0 +1,25 @@
+id: COMP-0004
+name: Command Line
+purpose: Starts the server and offers the commands with which a person or a skill evaluates the findings and checks the configuration.
+scope:
+- Dispatches the subcommands and reports failures with an exit code.
+- Prints the summary, the list of findings and the configuration check.
+- Marks findings as addressed and purges them on request.
+out_of_scope:
+- description: Collecting findings from agents.
+  owner: COMP-0003
+must_not:
+- Delete anything but addressed findings.
+files:
+- src/main.rs
+- src/lib.rs
+- src/cli.rs
+depends_on:
+- COMP-0001
+- COMP-0002
+- COMP-0003
+requirements:
+- REQ-0012
+- REQ-0013
+- REQ-0014
+- REQ-0015

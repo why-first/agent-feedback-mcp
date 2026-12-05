@@ -1,0 +1,8 @@
+id: REQ-0005
+name: Exceptions Are Advice, Not a Filter
+area: submission
+description: >-
+  The server tells agents in its instructions which topics not to report, using the configured exceptions as written, and stores every submitted finding regardless of its text.
+rationale: Whether a finding touches a topic cannot be decided from words, so a decided trade-off is kept out by the agent's judgment and the exception text is refined where the evaluation shows it did not hold.
+decisions:
+- DEC-0003

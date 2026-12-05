@@ -1,0 +1,8 @@
+id: REQ-0003
+name: One Submission per Iteration
+area: submission
+description: >-
+  The submit tool takes the absolute path of the repository folder, a reference to the iteration, and either smooth=true without findings or one to five findings, each with a kind, the place that caused it, a consequence, evidence and a change; it takes at most two helped entries and refuses everything else.
+rationale: A finding is an observed event with a place and a remedy, so it can be counted and acted on, and a smooth iteration is data that makes the rate of friction computable.
+decisions:
+- DEC-0002

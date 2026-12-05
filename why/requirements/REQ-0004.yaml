@@ -1,0 +1,6 @@
+id: REQ-0004
+name: Findings Use the Configured Kinds
+area: submission
+description: >-
+  The kinds of a finding are the configured ones followed by the built-in kind other, the tool schema and description list them, and a finding of any other kind is refused.
+rationale: The kinds name the lever to change, and the person who runs the server decides which levers matter.

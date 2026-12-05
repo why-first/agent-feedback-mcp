@@ -1,0 +1,8 @@
+id: DEC-0001
+name: One Native Executable per Platform
+context: >-
+  The server is started by several agent clients, from graphical applications as well as terminals, on machines where installing a runtime or running a container is unwelcome. The sibling Why MCP faced the same situation and chose to ship one native executable per platform.
+decision: >-
+  The server is written in Rust and released as one native executable per platform with no runtime dependency: macOS and Linux, each for the popular processor architectures, packaged and released with the same machinery as the Why MCP. Windows is not supported. It never writes to a repository, which tests and a smoke test verify instead of a container mount.
+rationale: >-
+  Installation is a download, startup is immediate, a client needs only a path to a file, and the release process is the one the owner already maintains. A container image remains possible for those who want an extra layer.

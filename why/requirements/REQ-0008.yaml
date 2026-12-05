@@ -1,0 +1,6 @@
+id: REQ-0008
+name: Repositories Are Named by Origin
+area: config
+description: >-
+  A repository is named by the owner and name of the origin remote of its checkout, also for a linked worktree or a folder inside it, or by its folder name when there is no remote, and a setting names it by owner and name or by name alone, ignoring case.
+rationale: The same repository must get the same name in every checkout and on every machine.

@@ -1,0 +1,6 @@
+id: REQ-0014
+name: Findings Can Be Listed
+area: evaluation
+description: >-
+  Findings can be listed with their ids and details, filtered by repository, status, kind and place, and an unknown option or value is refused.
+rationale: Deciding on a change needs the evidence behind a ranked place, and addressing a finding needs its id.

@@ -1,0 +1,13 @@
+repository:
+  alias: agent-feedback-mcp
+  source: github:why-first/agent-feedback-mcp
+linked:
+  - alias: why-spec
+    source: github:why-first/why
+code:
+  - src/**
+tests:
+  - tests/**
+  - .github/scripts/test_*.py
+docs:
+  - README.md

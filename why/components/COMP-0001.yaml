@@ -1,0 +1,22 @@
+id: COMP-0001
+name: Configuration
+purpose: Decides which kinds of findings exist, which topics agents leave out and for which repositories feedback is on, and names a repository by its origin.
+scope:
+- Reads the optional configuration file and falls back to the defaults.
+- Validates kinds, exceptions and repository settings against the limits.
+- Names a checkout by the origin remote, also for a linked worktree, or by its folder.
+out_of_scope:
+- description: Storing and reading the findings.
+  owner: COMP-0002
+must_not:
+- Write to any repository or to the configuration.
+files:
+- src/config.rs
+- src/identity.rs
+depends_on: []
+requirements:
+- REQ-0001
+- REQ-0007
+- REQ-0008
+- REQ-0009
+- REQ-0010
