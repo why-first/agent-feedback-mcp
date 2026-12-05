@@ -100,9 +100,13 @@ def main() -> None:
         demo, quiet, home = checkout(root, "demo"), checkout(root, "quiet"), root / "home"
         write(
             home / "feedback.yaml",
-            "kinds:\n  slow-ci: the pipeline took long\n"
-            "exceptions:\n  - Rust compile time is decided.\n"
-            "repos:\n  example-org/quiet:\n    enabled: false\n",
+            "".join(
+                [
+                    "kinds:\n  slow-ci: the pipeline took long\n",
+                    "exceptions:\n  - Rust compile time is decided.\n",
+                    "repos:\n  example-org/quiet:\n    enabled: false\n",
+                ]
+            ),
         )
         before = tree_digest(root / "demo"), tree_digest(root / "quiet")
         env = dict(os.environ, AGENT_FEEDBACK_MCP_HOME=str(home))
