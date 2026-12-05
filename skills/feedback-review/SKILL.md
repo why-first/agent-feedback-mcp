@@ -1,0 +1,57 @@
+---
+name: feedback-review
+description: Reviews the findings that coding agents collected with the agent-feedback MCP for one repository, in a dialog. Clusters them, turns each cluster into a GitHub issue, an exception or a dismissal, and maintains the kinds and exceptions of feedback.yaml. Use when the user asks to review or evaluate agent feedback, or types /feedback-review.
+---
+
+# Feedback review
+
+Evaluate the findings of exactly one repository, decide per cluster what happens, and leave nothing behind that was not agreed. Talk to the user informally ("du"). Nothing outward-facing happens without their explicit yes, cluster by cluster.
+
+## Rules that always hold
+
+- Work on one repository per run. Never mix findings of several repositories.
+- Read and change findings only through the `agent-feedback-mcp` commands. Never edit `findings.jsonl` by hand.
+- Change `feedback.yaml` only after showing the diff and getting a yes, then run `agent-feedback-mcp check`.
+- Never create, comment on or close a GitHub issue without showing the final text first. Never close an issue.
+- **Privacy: nothing personal leaves the machine.** See "What an issue may contain".
+
+## Steps
+
+1. **Preconditions.** `agent-feedback-mcp --version` and `gh auth status` must work. Otherwise tell the user what is missing and stop; do not install anything.
+2. **Choose the repository.** Start with the repository of the working folder: `agent-feedback-mcp summary --repo "$PWD"` (an absolute folder path names its repository, also inside worktrees and subfolders).
+   - With open findings: continue with it.
+   - Without any: run `agent-feedback-mcp repos`, show the list, let the user pick one (name it by the `owner/name` shown), and continue with that repository only. If the list is empty, say there is nothing to review and stop.
+   - Issues need a GitHub repository. If the repository's name has no `owner/`, it has no remote: review and dismiss are possible, issues are not; say so.
+3. **Overview.** Show `summary --repo REPO` in two or three lines: iterations, smooth rate, the top places. Note the `helped (keep as is)` list; no change may remove what is listed there.
+4. **Cluster.** Read `findings --repo REPO` and group the open findings by cause, not by spelling: the same place is written in different ways. Rank clusters by count, then by worst consequence (`blocked` > `rework` > `extra-steps` > `noticed`). Present them one at a time, most costly first: what happens, how often, the worst consequence, the evidence in your own words, the changes the agents proposed merged into one.
+5. **Decide per cluster.** Offer exactly these, with a recommendation:
+   - **Issue**: the cause can be fixed in the repository. Continue with "Create an issue".
+   - **Exception**: the finding is known and accepted, for example a slow compile that is the price of the chosen language. Write one sentence of at most 160 characters in the form the agents read ("Do not suggest ..., decided because ..."), add it to `exceptions` (at most 10), then `address` the cluster with a note naming the exception.
+   - **Dismiss**: no action. `address` the cluster with a note such as `dismissed`.
+   - **Keep open**: leave it and collect more.
+6. **Kinds.** When three or more open findings use `other` and share a lever, propose a new kind (id, one-line hint) for `feedback.yaml` (at most 12 kinds). Propose removing a kind that nothing has used over a long time. Always validate with `check`.
+7. **Repository switch.** When the smooth rate is above 90% over at least 20 iterations and few findings are open, offer `repos: OWNER/NAME: enabled: false`.
+8. **Purge.** At the end offer `agent-feedback-mcp purge` and say what it deletes (the addressed findings and their notes; the iterations stay). Run it only after a yes.
+9. **Close.** Report what was done per cluster. For clusters addressed earlier, `summary --since DAY` and `findings --since DAY --status all` show whether the problem came back after the change: say so.
+
+## Create an issue
+
+1. **Context.** Read the repository's `AGENTS.md`, its recent issues (`gh issue list --repo OWNER/NAME --state all --limit 10`) for language and shape, and, when the repository has a `why/` folder, the why MCP (`for_files`, `neighbors`, `search` by the repository name) for the components and requirements the cause touches. Reference those by id.
+2. **Duplicates.** `gh issue list --repo OWNER/NAME --state open --search "TERMS"`. On a plausible match, propose a comment on it instead of a new issue, and show the comment text.
+3. **Draft.** Title: the problem, not the solution. Body: the problem; how often it occurred, how many iterations, the worst consequence; the evidence rewritten as facts about the repository; the proposed change; the affected documents, components and requirements by repository-relative path or id; what would show that it is fixed. Write in the language the repository's issues use, English if unclear.
+4. **Privacy check.** Apply "What an issue may contain" to every sentence, then search the draft for `/Users/`, `/home/`, `~/`, drive letters, `@`, `://`, upper-case names with underscores, and long random-looking strings. Fix every hit. Tell the user the check was done.
+5. **Confirm.** Show the exact title and body. Create only after a yes: `gh issue create --repo OWNER/NAME --title ... --body-file -`.
+6. **Hand over.** `agent-feedback-mcp address ID... --note URL` with the issue's URL for every finding of the cluster.
+
+## What an issue may contain
+
+Allowed: everything that is in the repository: its files by repository-relative path, its commands, tasks, requirement ids, documents and wording. Describe the problem.
+
+Forbidden, also when an agent wrote it into a finding:
+
+- Paths outside the repository, home directories, user names, host names, machine and tool setup.
+- Names of customers, employers or projects that are not this repository.
+- Secrets in any form: keys, tokens, passwords, their values, and the **names** of environment variables or key entries that hold them. Say what is missing, not how it is called: "the API key for the Gemini service is not set", never the variable's name or the key's value.
+- Email addresses, personal URLs, account names, and log lines or output that contain any of this.
+
+If you cannot tell whether a detail is in the repository, check it (`git ls-files`, `rg`). If it is not there, generalize it or leave it out. When in doubt, leave it out and ask the user.
