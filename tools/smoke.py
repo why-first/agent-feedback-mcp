@@ -49,6 +49,10 @@ def write(path: Path, text: str) -> None:
     _ = path.write_text(text)
 
 
+def lines(*text: str) -> str:
+    return "".join(f"{line}\n" for line in text)
+
+
 def checkout(root: Path, name: str) -> Path:
     folder = root / name
     write(folder / ".git/config", f'[remote "origin"]\n\turl = git@github.com:example-org/{name}.git\n')
@@ -100,12 +104,14 @@ def main() -> None:
         demo, quiet, home = checkout(root, "demo"), checkout(root, "quiet"), root / "home"
         write(
             home / "feedback.yaml",
-            "".join(
-                [
-                    "kinds:\n  slow-ci: the pipeline took long\n",
-                    "exceptions:\n  - Rust compile time is decided.\n",
-                    "repos:\n  example-org/quiet:\n    enabled: false\n",
-                ]
+            lines(
+                "kinds:",
+                "  slow-ci: the pipeline took long",
+                "exceptions:",
+                "  - Rust compile time is decided.",
+                "repos:",
+                "  example-org/quiet:",
+                "    enabled: false",
             ),
         )
         before = tree_digest(root / "demo"), tree_digest(root / "quiet")
