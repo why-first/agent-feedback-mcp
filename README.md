@@ -24,7 +24,7 @@ It is the only tool on purpose: every tool definition costs tokens in every sess
 
 Besides, `submit` takes the absolute path of the repository folder (`repo`), a reference to the iteration (`ref`, a commit hash or an issue number) and at most two things that `helped` and should stay as they are. The server adds the time, the client name and the session, and names the repository by the `owner/name` of its origin remote.
 
-The instructions of the server tell the agent to call `submit` once after each finished issue, also when nothing got in the way: a smooth iteration is data too, because it makes the rate of friction computable. Put the same rule into the instructions of your agents, for example: "After each finished issue, call `submit` of the `agent-feedback` server."
+The instructions of the server tell the agent to call `submit` once for each finished issue, before it pushes, also when nothing got in the way: a smooth iteration is data too, because it makes the rate of friction computable. When rework or a failing hook causes new friction afterwards, the agent calls it again with the same `ref` and only the new findings; every call is stored as its own iteration. Put the same rule into the instructions of your agents, for example: "Before pushing, call `submit` of the `agent-feedback` server with `repo` and `ref`."
 
 ## Install
 
