@@ -105,7 +105,7 @@ agent-feedback-mcp check
 - `--repo` takes `owner/name`, the bare name, or the absolute path of a folder in the repository. `--since DAY` (`2026-11-29`) limits `summary` and `findings` to iterations from that day on, which shows whether a change held.
 - `repos` lists the repositories that have open findings, the most affected first.
 - `address` marks findings as addressed after you changed something, with an optional note such as the link to the issue that took them over. They stay visible as a baseline: a new finding for the same place afterwards means the change did not hold.
-- `purge` deletes addressed findings. The iterations stay, so the rate of smooth iterations remains correct.
+- `purge` deletes addressed findings. The iterations stay, so the rate of smooth iterations remains correct. It takes no arguments; with any argument, `--help` included, it shows the usage and deletes nothing.
 - `check` validates the configuration and shows what it holds. Run it after you edit `feedback.yaml`.
 
 ## The review skill

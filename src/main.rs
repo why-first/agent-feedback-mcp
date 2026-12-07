@@ -22,7 +22,7 @@ Usage:
   agent-feedback-mcp address ID... [--note TEXT]
       Mark findings as addressed, with a note such as the link to an issue
   agent-feedback-mcp purge
-      Delete addressed findings; the iterations stay
+      Delete addressed findings; the iterations stay. Takes no arguments
   agent-feedback-mcp check
       Validate the configuration
   agent-feedback-mcp --version
@@ -44,6 +44,13 @@ fn main() -> ExitCode {
         }
         Some("repos") => Store::new().load().map(|d| cli::repos(&d)),
         Some("address") => address(rest),
+        Some("purge") if matches!(rest, [flag] if flag == "--help" || flag == "-h") => {
+            Ok(HELP.to_string())
+        }
+        Some("purge") if !rest.is_empty() => {
+            eprint!("{HELP}");
+            return ExitCode::from(2);
+        }
         Some("purge") => Store::new()
             .purge_addressed()
             .map(|removed| format!("removed {removed} addressed findings\n")),

@@ -86,3 +86,22 @@ fn purge_removes_addressed_findings_and_keeps_every_iteration() {
     assert!(!fixture.data().join("findings.jsonl.tmp").exists());
     assert_eq!(Fixture::new().store().purge_addressed().unwrap(), 0);
 }
+
+// @verifies REQ-0012
+#[test]
+fn purge_with_an_argument_deletes_nothing() {
+    let fixture = Fixture::new();
+    let ids = two_iterations(&fixture);
+    fixture.store().address(&ids[..1], None).unwrap();
+    let file = fixture.data().join("findings.jsonl");
+    let before = fs::read_to_string(&file).unwrap();
+    for (argument, code) in [("--help", 0), ("-h", 0), ("--force", 2), ("x", 2)] {
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_agent-feedback-mcp"))
+            .args(["purge", argument])
+            .env("AGENT_FEEDBACK_MCP_HOME", fixture.dir.path())
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(code), "{argument}");
+        assert_eq!(fs::read_to_string(&file).unwrap(), before, "{argument}");
+    }
+}
