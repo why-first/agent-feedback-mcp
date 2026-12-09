@@ -1,8 +1,8 @@
 # Agent Feedback MCP
 
-**Friction that nobody reports stays friction. This server lets coding agents report it after each iteration.**
+**This server lets coding agents report friction after each iteration.**
 
-Agent Feedback MCP collects structured feedback from coding agents about their work in a repository: what cost effort, where the cause sits and what to change. Evaluated over many iterations, the findings show which documents, rules, tools and gates cost the most tokens and time, so that you can remove the friction instead of guessing.
+Agent Feedback MCP collects structured feedback from coding agents about their work in a repository: what cost effort, where the cause sits and what to change. Evaluated over many iterations, the findings show which documents, rules, tools and gates cost the most tokens and time.
 
 It is experimental. It is one small executable that never writes to your repositories and sends nothing anywhere.
 
