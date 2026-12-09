@@ -129,7 +129,6 @@ Findings contain what agents write about your work, so they stay on your machine
 
 ```bash
 mise install && mise run setup    # tools and locked dependencies
-mise run test                     # unit and integration tests
 mise run format                   # rustfmt, Ruff and shfmt
 mise run build                    # the release executable in target/release
 ```
