@@ -1,4 +1,4 @@
-use std::io::{self, BufReader};
+use std::io::{self, BufReader, Read};
 use std::process::ExitCode;
 
 use agent_feedback_mcp::cli::{self, Filter};
@@ -13,6 +13,11 @@ const HELP: &str = "agent-feedback-mcp: collects structured friction findings fr
 Usage:
   agent-feedback-mcp
       Run the MCP server over standard input and output
+  agent-feedback-mcp submit
+      Store one finished iteration given as the JSON of the MCP tool submit on standard input; answers ok, or
+      disabled with exit code 3
+  agent-feedback-mcp instructions
+      Print the instructions and the description of submit, with the configured kinds and exceptions
   agent-feedback-mcp summary [--repo NAME|PATH] [--since DAY]
       Count iterations and open findings by place, kind and consequence
   agent-feedback-mcp findings [--repo NAME|PATH] [--since DAY] [--status open|addressed|all] [--kind KIND] [--where TEXT]
@@ -31,11 +36,27 @@ The configuration is ~/.agent-feedback-mcp/feedback.yaml (or $AGENT_FEEDBACK_MCP
 stored in the data directory next to it.
 ";
 
+const DISABLED: u8 = 3;
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let rest = args.get(1..).unwrap_or_default();
     let result = match args.first().map(String::as_str) {
         None | Some("serve") => serve().map(|()| String::new()),
+        Some("submit" | "instructions") if !rest.is_empty() => {
+            eprint!("{HELP}");
+            return ExitCode::from(2);
+        }
+        Some("submit") => match submit() {
+            Ok(answer) if answer == "disabled" => {
+                println!("{answer}");
+                return ExitCode::from(DISABLED);
+            }
+            other => other.map(|answer| format!("{answer}\n")),
+        },
+        Some("instructions") => {
+            Config::load_default().and_then(|c| Server::new(c, Store::new()).guide())
+        }
         Some("summary") => {
             Filter::for_summary(rest).and_then(|f| Ok(cli::summary(&Store::new().load()?, &f)))
         }
@@ -81,6 +102,13 @@ fn serve() -> Result<()> {
     let mut server = Server::new(Config::load_default()?, Store::new());
     mcp::serve(&mut server, BufReader::new(io::stdin()), io::stdout())?;
     Ok(())
+}
+
+fn submit() -> Result<String> {
+    let mut input = String::new();
+    io::stdin().read_to_string(&mut input)?;
+    let mut server = Server::new(Config::load_default()?, Store::new());
+    cli::submit(&mut server, &input)
 }
 
 fn address(args: &[String]) -> Result<String> {

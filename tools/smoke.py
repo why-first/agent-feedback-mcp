@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import IO, cast, final
 
 USAGE_ERROR = 2
+DISABLED = 3
 
 
 def parse_json(text: str) -> object:
@@ -145,6 +146,22 @@ def main() -> None:
         assert session.submit(repo=str(quiet), ref="abc123", smooth=True) == (False, "disabled")
         session.close()
         print("[0] MCP handshake, submit, disabled repository")
+
+        guide = run(binary, env, "instructions")
+        assert "- Rust compile time is decided." in guide and "- slow-ci: the pipeline took long" in guide, guide
+        scripted = {"repo": str(demo), "ref": "ghi789", "smooth": True}
+        submitted = subprocess.run(
+            [str(binary), "submit"], input=json.dumps(scripted), capture_output=True, text=True, env=env, check=False
+        )
+        assert (submitted.returncode, submitted.stdout) == (0, "ok\n"), submitted
+        scripted["repo"] = str(quiet)
+        refused = subprocess.run([str(binary), "submit"], input=json.dumps(scripted), capture_output=True, text=True, env=env, check=False)
+        assert (refused.returncode, refused.stdout) == (DISABLED, "disabled\n"), refused
+        scripted["repo"] = str(demo)
+        scripted["smooth"] = False
+        invalid = subprocess.run([str(binary), "submit"], input=json.dumps(scripted), capture_output=True, text=True, env=env, check=False)
+        assert invalid.returncode == 1 and "smooth=true or 1 to 5 findings" in invalid.stderr, invalid
+        print("[0] submit and instructions without MCP")
 
         summary = run(binary, env, "summary")
         assert "iterations: 2, smooth: 1 (50%)" in summary and "  ci.yml | 1 | extra-steps | slow-ci" in summary, summary

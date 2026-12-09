@@ -76,6 +76,19 @@ impl Server {
             .replace("{EXCEPTIONS}", &exceptions)
     }
 
+    /// What an agent without MCP needs: the instructions, then the description of `submit` with the kinds.
+    pub fn guide(&self) -> Result<String> {
+        let tools = self.tools()?;
+        let description = tools
+            .iter()
+            .find_map(|tool| tool.get("description").and_then(Value::as_str))
+            .unwrap_or_default();
+        Ok(format!(
+            "{}\nSUBMIT: pipe one JSON object with the arguments below to `agent-feedback-mcp submit`. It answers `ok` or `disabled` (exit code 3).\n\n{description}\n",
+            self.instructions().trim_end()
+        ))
+    }
+
     pub fn tools(&self) -> Result<Vec<Value>> {
         let mut tools: Vec<Value> = serde_json::from_str(TOOLS)?;
         let kinds: Vec<String> = self

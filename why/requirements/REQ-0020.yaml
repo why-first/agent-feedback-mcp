@@ -1,0 +1,8 @@
+id: REQ-0020
+name: Submission and Guidance on the Command Line
+area: submission
+description: >-
+  The submit subcommand reads the arguments of the submit tool as JSON from standard input and validates and stores them exactly as the tool does, answering ok, or disabled with a distinct exit code when feedback is off for the repository and storing nothing; the instructions subcommand prints the instructions of the server and the description of submit with the configured kinds and exceptions.
+rationale: A scripted workflow can ask for feedback without every user registering the server, and an agent without MCP gets the same guidance and the same validation as one with it.
+decisions:
+- DEC-0004

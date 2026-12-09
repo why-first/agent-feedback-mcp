@@ -4,12 +4,19 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::Path;
 
-use anyhow::{Result, anyhow, bail};
+use anyhow::{Context, Result, anyhow, bail};
 
 use crate::config::Config;
 use crate::identity;
 use crate::store::{Dataset, Finding, Iteration};
-use crate::tools::CONSEQUENCES;
+use crate::tools::{CONSEQUENCES, Server};
+
+/// The command line is a client of the server named `cli`; it stores what the tool stores.
+pub fn submit(server: &mut Server, input: &str) -> Result<String> {
+    server.client = "cli".to_string();
+    let arguments = serde_json::from_str(input).context("standard input is not valid JSON")?;
+    server.call("submit", &arguments)
+}
 
 const HELPED_SHOWN: usize = 10;
 

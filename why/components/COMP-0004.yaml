@@ -4,6 +4,7 @@ purpose: Starts the server and offers the commands with which a person or a skil
 scope:
 - Dispatches the subcommands and reports failures with an exit code.
 - Prints the summary, the list of findings, the repositories with open findings and the configuration check.
+- Stores a submission read from standard input and prints the instructions for clients without MCP.
 - Marks findings as addressed and purges them on request.
 out_of_scope:
 - description: Collecting findings from agents.
@@ -25,3 +26,4 @@ requirements:
 - REQ-0015
 - REQ-0018
 - REQ-0019
+- REQ-0020

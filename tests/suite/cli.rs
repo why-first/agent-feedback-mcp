@@ -269,3 +269,51 @@ fn the_arguments_of_address_are_checked() {
     assert!(error(&["a.1", "--note", " "]).contains("--note needs a text"));
     assert!(error(&["a.1", "--force"]).contains("unknown option: --force"));
 }
+
+// @verifies REQ-0020
+#[test]
+fn submit_on_the_command_line_stores_what_the_tool_stores() {
+    let fixture = Fixture::new();
+    let repo = fixture.checkout("demo", None);
+    let input = json!({"repo": repo.to_str().unwrap(), "ref": "abc123", "findings": [finding("stale-context")]});
+    let mut server = fixture.server("");
+    assert_eq!(cli::submit(&mut server, &input.to_string()).unwrap(), "ok");
+    let stored = fixture.store().load().unwrap();
+    assert_eq!(stored.iterations.len(), 1);
+    assert_eq!(stored.iterations[0].client, "cli");
+    let mut invalid = input.clone();
+    invalid["findings"][0]["kind"] = json!("nonsense");
+    let error = cli::submit(&mut server, &invalid.to_string()).unwrap_err();
+    assert!(error.to_string().contains("use one of: missing-context"));
+    let error = cli::submit(&mut server, "not json").unwrap_err();
+    assert!(error.to_string().contains("not valid JSON"));
+    assert_eq!(fixture.store().load().unwrap().iterations.len(), 1);
+}
+
+// @verifies REQ-0020
+#[test]
+fn submit_on_the_command_line_stores_nothing_for_a_disabled_repository() {
+    let fixture = Fixture::new();
+    let repo = fixture.checkout("quiet", Some("git@github.com:example-org/quiet.git"));
+    let mut server = fixture.server("repos:\n  quiet:\n    enabled: false\n");
+    let input = json!({"repo": repo.to_str().unwrap(), "ref": "abc123", "smooth": true});
+    assert_eq!(
+        cli::submit(&mut server, &input.to_string()).unwrap(),
+        "disabled"
+    );
+    assert!(!fixture.data().join("findings.jsonl").exists());
+}
+
+// @verifies REQ-0020
+#[test]
+fn the_guide_gives_a_client_without_mcp_the_instructions_kinds_and_exceptions() {
+    let fixture = Fixture::new();
+    let server = fixture.server(
+        "kinds:\n  slow-ci: the pipeline took long\nexceptions:\n  - Compile time is decided.\n",
+    );
+    let guide = server.guide().unwrap();
+    assert!(guide.contains("WHEN: call submit once for each finished issue"));
+    assert!(guide.contains("- Compile time is decided."));
+    assert!(guide.contains("- slow-ci: the pipeline took long"));
+    assert!(guide.contains("agent-feedback-mcp submit"));
+}

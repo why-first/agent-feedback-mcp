@@ -26,6 +26,15 @@ Besides, `submit` takes the absolute path of the repository folder (`repo`), a r
 
 The instructions of the server tell the agent to call `submit` once for each finished issue, before it pushes, also when nothing got in the way: a smooth iteration is data too, because it makes the rate of friction computable. When rework or a failing hook causes new friction afterwards, the agent calls it again with the same `ref` and only the new findings; every call is stored as its own iteration. Put the same rule into the instructions of your agents, for example: "Before pushing, call `submit` of the `agent-feedback` server with `repo` and `ref`."
 
+### Without MCP
+
+A scripted workflow, for example a kit that is installed into projects, can ask for feedback without registering the server. `instructions` prints what the server sends to an agent at start, with your kinds and exceptions. `submit` reads the JSON of the tool from standard input, validates and stores it exactly as the tool does, and answers `ok` or `disabled`. The exit code is 0 for `ok`, 3 for `disabled` and 1 when the input is refused, for example for an unknown kind:
+
+```bash
+agent-feedback-mcp instructions
+echo '{"repo": "/path/to/repo", "ref": "#456", "smooth": true}' | agent-feedback-mcp submit
+```
+
 ## Install
 
 Agent Feedback MCP is one native executable without dependencies for macOS and Linux (Apple Silicon and Intel, x86-64 and ARM64). There is no Windows build.
