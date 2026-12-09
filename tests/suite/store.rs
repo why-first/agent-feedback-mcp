@@ -212,3 +212,67 @@ fn purge_tallies_the_kinds_of_the_deleted_findings() {
     );
     assert!(tally.iter().all(|t| t.repo == "demo" && t.last.len() == 20));
 }
+
+// @verifies REQ-0026
+#[test]
+fn import_adds_unknown_iterations_once_and_ignores_other_lines() {
+    let source = Fixture::new();
+    let ids = two_iterations(&source);
+    source.store().address(&ids[..1], None).unwrap();
+    watched_cluster(&source, &ids[..1]);
+    let mut file = fs::read_to_string(source.data().join("findings.jsonl")).unwrap();
+    file.push_str("not json\n\n");
+    let first_iteration = file.lines().next().unwrap().to_string();
+    file.push_str(&first_iteration);
+    file.push('\n');
+    let target = Fixture::new();
+    assert_eq!(target.store().import(&file).unwrap(), (2, 1, 4));
+    let dataset = target.store().load().unwrap();
+    assert_eq!(dataset.iterations.len(), 2);
+    assert!(dataset.clusters.is_empty() && !dataset.iterations[0].findings[0].addressed);
+    assert_eq!(target.store().import(&file).unwrap(), (0, 3, 4));
+    assert_eq!(target.store().load().unwrap().iterations.len(), 2);
+}
+
+// @verifies REQ-0025
+#[test]
+fn the_environment_variable_chooses_the_directory() {
+    let fixture = Fixture::new();
+    let repo = fixture.checkout("demo", None);
+    let input = format!(
+        r#"{{"repo": "{}", "ref": "abc123", "smooth": true}}"#,
+        repo.display()
+    );
+    let submit = |variable: Option<&std::path::Path>, home: &std::path::Path| {
+        let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_agent-feedback-mcp"));
+        command
+            .arg("submit")
+            .env("HOME", home)
+            .env_remove("AGENT_FEEDBACK_MCP_HOME")
+            .stdin(std::process::Stdio::piped());
+        if let Some(variable) = variable {
+            command.env("AGENT_FEEDBACK_MCP_HOME", variable);
+        }
+        let mut child = command.spawn().unwrap();
+        std::io::Write::write_all(&mut child.stdin.take().unwrap(), input.as_bytes()).unwrap();
+        assert!(child.wait().unwrap().success());
+    };
+    let (chosen, home) = (
+        fixture.dir.path().join("chosen"),
+        fixture.dir.path().join("home"),
+    );
+    submit(Some(&chosen), &home);
+    assert!(chosen.join("data/findings.jsonl").exists() && !home.exists());
+    submit(Some(std::path::Path::new("")), &home);
+    assert!(
+        home.join(".agent-feedback-mcp/data/findings.jsonl")
+            .exists()
+    );
+    let again = fixture.dir.path().join("again");
+    submit(None, &again);
+    assert!(
+        again
+            .join(".agent-feedback-mcp/data/findings.jsonl")
+            .exists()
+    );
+}

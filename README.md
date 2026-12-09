@@ -56,7 +56,7 @@ Agent Feedback MCP is one native executable without dependencies for macOS and L
 
    Register the shim `~/.local/share/mise/shims/agent-feedback-mcp` in step 3, so that the registration survives updates.
 
-2. Optionally create your configuration. Without it, the defaults apply. `~/.agent-feedback-mcp` holds everything that belongs to your machine: `feedback.yaml` and the collected `data/`. Set `AGENT_FEEDBACK_MCP_HOME` to use another place. The archive contains `feedback.example.yaml` to start from, and [this repository](feedback.example.yaml) too.
+2. Optionally create your configuration. Without it, the defaults apply. `~/.agent-feedback-mcp` holds everything that belongs to your machine: `feedback.yaml` and the collected `data/`. Set `AGENT_FEEDBACK_MCP_HOME` to a directory to use another place; see [short-lived environments](#short-lived-environments-and-parallel-agents). The archive contains `feedback.example.yaml` to start from, and [this repository](feedback.example.yaml) too.
 
 3. Register the server with your agent. The command is always the path to the executable, without arguments.
 
@@ -108,6 +108,7 @@ agent-feedback-mcp cluster new TITLE --about TEXT [--threshold N]
 agent-feedback-mcp cluster set ID [--status S] [--threshold N]
 agent-feedback-mcp assign CLUSTER ID...
 agent-feedback-mcp kinds [--repo NAME|PATH]
+agent-feedback-mcp import FILE|-
 agent-feedback-mcp repos
 agent-feedback-mcp address ID... [--note TEXT]
 agent-feedback-mcp purge
@@ -119,10 +120,32 @@ agent-feedback-mcp check
 - `--repo` takes `owner/name`, the bare name, or the absolute path of a folder in the repository. `--since DAY` (`2026-11-29`) limits `summary` and `findings` to iterations from that day on, which shows whether a change held.
 - `clusters` lists the clusters, the causes that keep coming back, with the number of distinct iterations behind each against its threshold. A cluster is due when it reaches the threshold (10 by default) or holds an open `blocked` finding. `cluster new` creates a watched cluster, `assign` puts findings into it, which may come from several repositories, and `cluster set` changes its status (`watching`, `issue`, `exception`, `closed`) or threshold. `summary` shows watched clusters in one line.
 - `kinds` shows how often each kind was chosen, with the share and the day of last use, purged findings included. It shows whether `other` is overused and which kinds nobody chooses.
+- `import` adds the iterations of a findings file, or of standard input for `-`, that are not known yet, and ignores everything else in it. Importing the same file twice adds nothing. See the next section.
 - `repos` lists the repositories that have open findings, the most affected first.
 - `address` marks findings as addressed after you changed something, with an optional note such as the link to the issue that took them over. They stay visible as a baseline: a new finding for the same place afterwards means the change did not hold.
 - `purge` deletes addressed findings, except those of watched clusters, and clusters that are no longer watched. The iterations stay, so the rate of smooth iterations remains correct, and the kinds of the deleted findings stay counted for `kinds`. It takes no arguments; with any argument, `--help` included, it shows the usage and deletes nothing.
 - `check` validates the configuration and shows what it holds. Run it after you edit `feedback.yaml`.
+
+## Short-lived environments and parallel agents
+
+Where the findings live is a property of the environment, never of the agent. `AGENT_FEEDBACK_MCP_HOME` names one directory that holds `feedback.yaml` and `data/findings.jsonl`, for the server, for `submit` and for every evaluation command alike. Without it, the folder `.agent-feedback-mcp` in the home directory is used. The agent does not name it and passes nothing extra to `submit`; set the variable for the whole agent session, in the MCP registration or in the environment of the container or job.
+
+- **Parallel agents collect separately.** Give each session its own directory, for example a temporary one per job. Nothing is shared and nothing can collide.
+- **Parallel agents collect together.** Point them at the same directory. A submission is one appended line, so concurrent sessions do not corrupt each other.
+- **A container or CI job that disappears.** Let the variable point into the job's workspace. The server never sends anything and never writes into a repository, so moving the findings out is a step of your workflow after the agent has finished: copy `$AGENT_FEEDBACK_MCP_HOME/data/findings.jsonl` to a bucket, an artifact store or an address, with the credentials the workflow already has.
+- **Back on your machine.** `agent-feedback-mcp import findings.jsonl` (or `... | agent-feedback-mcp import -`) merges such a file into your own findings. Iterations that are already there are skipped by their id, so files may overlap, be concatenated or be imported again.
+
+```bash
+# in the job: collect into the workspace, then move the file out after the agent
+export AGENT_FEEDBACK_MCP_HOME="$RUNNER_TEMP/agent-feedback"
+agent-feedback-mcp submit < submission.json          # or an agent with the MCP server registered
+aws s3 cp "$AGENT_FEEDBACK_MCP_HOME/data/findings.jsonl" "s3://bucket/feedback/$JOB_ID.jsonl"
+
+# on your machine
+aws s3 cp "s3://bucket/feedback/$JOB_ID.jsonl" - | agent-feedback-mcp import -
+```
+
+An iteration is named by the repository's origin remote, so the findings of a job and of your checkout of the same repository belong together.
 
 ## The review skill
 

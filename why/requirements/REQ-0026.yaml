@@ -1,0 +1,8 @@
+id: REQ-0026
+name: Findings Files Can Be Imported
+area: store
+description: >-
+  The import subcommand reads a findings file, or standard input for the argument -, and appends every iteration whose id is not yet known, once even if the file repeats it, ignores unreadable lines and lines that are not iterations, answers with the number of imported, already known and ignored lines, and adds nothing when the same file is imported again.
+rationale: Findings collected in a short-lived environment reach the person who evaluates as a file moved by the workflow, and importing it twice or after a partial copy must not duplicate anything.
+decisions:
+- DEC-0006

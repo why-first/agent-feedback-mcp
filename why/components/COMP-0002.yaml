@@ -5,6 +5,7 @@ scope:
 - Appends one line per iteration and reads all lines back in order.
 - Marks findings as addressed and purges addressed findings while the iterations stay.
 - Stores clusters, their assignments of findings, status and threshold, and the tally of purged findings by kind.
+- Merges the iterations of a findings file that are not yet known.
 - Formats the time of a record.
 out_of_scope:
 - description: Deciding which findings are valid.
@@ -24,3 +25,4 @@ requirements:
 - REQ-0012
 - REQ-0021
 - REQ-0024
+- REQ-0026

@@ -208,6 +208,12 @@ fn cluster_record(cluster: &Cluster) -> Value {
     })
 }
 
+fn is_other_record(record: &Value) -> bool {
+    ["addressed", "cluster", "assign", "tally"]
+        .iter()
+        .any(|key| record.get(key).is_some())
+}
+
 fn finding_ids(dataset: &Dataset) -> HashSet<&str> {
     dataset
         .iterations
@@ -322,6 +328,30 @@ impl Store {
             record["note"] = json!(note);
         }
         self.append(&record)
+    }
+
+    /// Append the iterations of a findings file whose ids are not known yet. Returns how many were imported, how many
+    /// were known already and how many lines were not an iteration or not readable.
+    pub fn import(&self, content: &str) -> Result<(usize, usize, usize)> {
+        let mut known: HashSet<String> =
+            self.load()?.iterations.into_iter().map(|i| i.id).collect();
+        let (mut imported, mut skipped, mut ignored) = (0, 0, 0);
+        for line in content.lines().filter(|l| !l.trim().is_empty()) {
+            let record = serde_json::from_str::<Value>(line).ok();
+            let iteration = record
+                .as_ref()
+                .filter(|r| !is_other_record(r))
+                .and_then(iteration);
+            match (record, iteration) {
+                (Some(record), Some(iteration)) if known.insert(iteration.id.clone()) => {
+                    self.append(&record)?;
+                    imported += 1;
+                }
+                (_, Some(_)) => skipped += 1,
+                _ => ignored += 1,
+            }
+        }
+        Ok((imported, skipped, ignored))
     }
 
     /// Group findings of one cause under a new watched cluster and return its id.

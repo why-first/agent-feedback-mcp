@@ -495,3 +495,20 @@ fn cluster_arguments_are_checked() {
         2
     );
 }
+
+// @verifies REQ-0026
+#[test]
+fn import_takes_one_source_and_reports_its_counts() {
+    assert_eq!(
+        cli::import_argument(&args(&["findings.jsonl"])).unwrap(),
+        "findings.jsonl"
+    );
+    assert_eq!(cli::import_argument(&args(&["-"])).unwrap(), "-");
+    assert!(cli::import_argument(&args(&[])).is_err());
+    assert!(cli::import_argument(&args(&["a", "b"])).is_err());
+    assert!(cli::import_argument(&args(&["--force"])).is_err());
+    assert_eq!(
+        cli::imported((2, 1, 3)),
+        "imported 2 iterations, 1 already known, 3 lines ignored\n"
+    );
+}

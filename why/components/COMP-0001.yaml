@@ -4,6 +4,7 @@ purpose: Decides which kinds of findings exist, which topics agents leave out an
 scope:
 - Reads the optional configuration file and falls back to the defaults.
 - Validates kinds, exceptions and repository settings against the limits.
+- Resolves the directory of the configuration and the data from the environment.
 - Names a checkout by the origin remote, also for a linked worktree, or by its folder.
 out_of_scope:
 - description: Storing and reading the findings.
@@ -20,3 +21,4 @@ requirements:
 - REQ-0008
 - REQ-0009
 - REQ-0010
+- REQ-0025

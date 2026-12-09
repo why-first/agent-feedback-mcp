@@ -17,7 +17,7 @@ Evaluate the findings, decide per cluster what happens, and leave nothing behind
 
 ## Steps
 
-1. **Preconditions.** `agent-feedback-mcp --version` and `gh auth status` must work. Otherwise tell the user what is missing and stop; do not install anything.
+1. **Preconditions.** `agent-feedback-mcp --version` and `gh auth status` must work. Otherwise tell the user what is missing and stop; do not install anything. When the user has findings files that workflows collected elsewhere, merge them first with `agent-feedback-mcp import FILE` (or `-` for standard input); it skips known iterations.
 2. **Choose the scope.** Start with the repository of the working folder: `agent-feedback-mcp summary --repo "$PWD"` (an absolute folder path names its repository, also inside worktrees and subfolders).
    - With open findings: continue with it. When the user wants causes across repositories, leave out `--repo` in the commands below.
    - Without any: run `agent-feedback-mcp repos`, show the list, let the user pick one (name it by the `owner/name` shown), and continue with that repository only. If the list is empty, say there is nothing to review and stop.

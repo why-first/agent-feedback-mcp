@@ -1,0 +1,8 @@
+id: DEC-0006
+name: The Environment Chooses the Place, the Workflow Moves the Data
+context: >-
+  Agents also work in short-lived environments such as containers and CI jobs, where the home directory disappears with the environment, so findings collected there would be lost. Collecting them needs a place that survives, but sending them from the server to a bucket or an address would need a network client, credentials and a rule for failures, and writing them into the repository would put private text into its history.
+decision: >-
+  The server stays free of network access and never writes to a repository. The directory that holds the configuration and the data is chosen by the environment variable AGENT_FEEDBACK_MCP_HOME for the whole agent session, so agents that work in parallel collect separately or into a shared directory, as the environment is set up. Moving the findings out of a short-lived environment is the task of the workflow around the agent: it copies the findings file to wherever it likes after the session. The import subcommand merges such a file into the findings of the person who evaluates, skipping the iterations that are already known.
+rationale: >-
+  The place is a property of the environment and not a decision of the agent, so no agent has to remember it and the tool definition stays small. The server needs no client, no credentials and no failure handling for the network, a lost connection cannot lose feedback, and every workflow keeps the transport and the access rights it already has. The file is a sequence of independent lines with unique ids, so files of many runs can simply be concatenated or imported. A sink inside the server was rejected because it gives up the guarantee that nothing leaves the machine.

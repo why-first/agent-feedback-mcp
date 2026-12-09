@@ -10,7 +10,7 @@
 
 ## Hard rules
 
-- The server never writes to a repository and the MCP server opens no network port. Findings are collected only locally: the configuration and the data stay in the user's `~/.agent-feedback-mcp`, never in this repository, and nothing is sent anywhere.
+- The server never writes to a repository and the MCP server opens no network port. Findings are collected only locally: the configuration and the data stay in the directory the environment names with `AGENT_FEEDBACK_MCP_HOME` (by default the user's `~/.agent-feedback-mcp`), never in this repository, and nothing is sent anywhere: moving findings out of a short-lived environment is the workflow's job, and `import` merges them.
 - Agents see exactly one tool, `submit`; the `submit` subcommand is the same function for scripts and adds no tool. Everything that evaluates or maintains findings is a subcommand of the executable, not a tool: every tool costs tokens in every session of every agent.
 - Exceptions are advice to the agent in the instructions. The server never drops a finding because of its text.
 - Keep the repository free of personal paths, names and private repository details. Use generic placeholders in examples.
@@ -19,7 +19,7 @@
 ## Validation
 
 - Run `mise install` and `mise run setup`, then `mise exec -- please sync --yes` to install the Git hooks. Keep the hooks enabled.
-- Run focused tests for the code you change (`cargo test --locked <filter>`) and `mise run format` before committing; the pre-push hook runs the full suite. Run `mise run verify` for the deterministic CI checks.
+- Run focused tests for the code you change (`cargo test --locked <filter>`) and `mise run format` before committing; the pre-push hook runs the full suite. After a change to the commands or to the stored format, run `mise run build` and `python3 tools/smoke.py`; the pre-push hook runs both.
 - The format of the summary, the list of findings and every other answer is relied on by skills and the smoke test: keep it, or change it together with them.
 - Renovate owns every pin, including the governor, the ruleset imports and the Rust toolchain.
 - Releases run on the shared machinery of repository-catalog. Never tag, publish or start the release workflow without the owner's explicit instruction.

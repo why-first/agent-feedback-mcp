@@ -95,6 +95,19 @@ def run(binary: Path, env: dict[str, str], *arguments: str) -> str:
     return subprocess.run([str(binary), *arguments], capture_output=True, text=True, env=env, check=True).stdout
 
 
+def check_kinds_clusters_and_import(binary: Path, env: dict[str, str], root: Path, home: Path) -> None:
+    assert "  slow-ci | 1 | 100% | " in run(binary, env, "kinds"), "the kind stays counted after the purge"
+    assert run(binary, env, "cluster", "new", "slow ci", "--about", "ci takes long") == "created cluster c1\n"
+    assert "c1 | watching | 0/10 iterations" in run(binary, env, "clusters"), "clusters"
+    collected = home / "data" / "findings.jsonl"
+    other = dict(env, AGENT_FEEDBACK_MCP_HOME=str(root / "evaluator"))
+    first = "imported 3 iterations, 0 already known, 2 lines ignored\n"
+    again = "imported 0 iterations, 3 already known, 2 lines ignored\n"
+    assert run(binary, other, "import", str(collected)) == first, "import"
+    assert run(binary, other, "import", str(collected)) == again, "import twice"
+    assert "iterations: 3, smooth: 2" in run(binary, other, "summary"), "the imported findings are evaluated"
+
+
 def main() -> None:
     target = os.environ.get("BUILD_TARGET")
     default_binary = target_directory() / (f"{target}/release/agent-feedback-mcp" if target else "release/agent-feedback-mcp")
@@ -176,10 +189,8 @@ def main() -> None:
         assert "findings: 0 open, 1 addressed" in run(binary, env, "summary")
         assert run(binary, env, "purge") == "removed 1 addressed findings\n"
         assert "findings: 0 open, 0 addressed" in run(binary, env, "summary")
-        assert "  slow-ci | 1 | 100% | " in run(binary, env, "kinds"), "the kind stays counted after the purge"
-        assert run(binary, env, "cluster", "new", "slow ci", "--about", "ci takes long") == "created cluster c1\n"
-        assert "c1 | watching | 0/10 iterations" in run(binary, env, "clusters"), "clusters"
-        print("[0] summary, findings, address, purge, kinds, clusters")
+        check_kinds_clusters_and_import(binary, env, root, home)
+        print("[0] summary, findings, address, purge, kinds, clusters, import")
 
         assert (tree_digest(root / "demo"), tree_digest(root / "quiet")) == before, "a checkout was changed"
     print("Smoke test passed: version, MCP session, disabled repository, evaluation commands and read-only checkouts.")

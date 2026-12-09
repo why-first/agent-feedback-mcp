@@ -6,7 +6,7 @@ use agent_feedback_mcp::config::{self, Config};
 use agent_feedback_mcp::mcp;
 use agent_feedback_mcp::store::Store;
 use agent_feedback_mcp::tools::Server;
-use anyhow::Result;
+use anyhow::{Context, Result};
 
 const HELP: &str = "agent-feedback-mcp: collects structured friction findings from coding agents
 
@@ -32,6 +32,8 @@ Usage:
       Assign findings to a cluster
   agent-feedback-mcp kinds [--repo NAME|PATH]
       Count how often each kind was chosen, purged findings included
+  agent-feedback-mcp import FILE|-
+      Add the iterations of a findings file, or of standard input, that are not known yet
   agent-feedback-mcp repos
       List the repositories with open findings
   agent-feedback-mcp address ID... [--note TEXT]
@@ -44,7 +46,7 @@ Usage:
   agent-feedback-mcp --version
 
 The configuration is ~/.agent-feedback-mcp/feedback.yaml (or $AGENT_FEEDBACK_MCP_HOME/feedback.yaml); findings are
-stored in the data directory next to it.
+stored in the data directory next to it, in findings.jsonl.
 ";
 
 const DISABLED: u8 = 3;
@@ -92,6 +94,7 @@ fn main() -> ExitCode {
         }),
         Some("repos") => Store::new().load().map(|d| cli::repos(&d)),
         Some("address") => address(rest),
+        Some("import") => import(rest),
         Some("purge") if matches!(rest, [flag] if flag == "--help" || flag == "-h") => {
             Ok(HELP.to_string())
         }
@@ -164,4 +167,16 @@ fn assign(args: &[String]) -> Result<String> {
     let (cluster, ids) = cli::assign_arguments(args)?;
     Store::new().assign(&cluster, &ids)?;
     Ok(format!("assigned {} findings to {cluster}\n", ids.len()))
+}
+
+fn import(args: &[String]) -> Result<String> {
+    let source = cli::import_argument(args)?;
+    let content = if source == "-" {
+        let mut input = String::new();
+        io::stdin().read_to_string(&mut input)?;
+        input
+    } else {
+        std::fs::read_to_string(source).with_context(|| format!("cannot read {source}"))?
+    };
+    Ok(cli::imported(Store::new().import(&content)?))
 }

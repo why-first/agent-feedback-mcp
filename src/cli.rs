@@ -512,6 +512,23 @@ fn number(value: &str) -> Result<usize> {
         .map_err(|_| anyhow!("--threshold takes a whole number"))
 }
 
+/// The argument of `import`: a file, or `-` for standard input.
+pub fn import_argument(args: &[String]) -> Result<&str> {
+    match args {
+        [source] if !source.starts_with("--") => Ok(source),
+        _ => bail!("import takes one file, or - for standard input"),
+    }
+}
+
+/// What `import` did.
+#[must_use]
+pub fn imported(counts: (usize, usize, usize)) -> String {
+    format!(
+        "imported {} iterations, {} already known, {} lines ignored\n",
+        counts.0, counts.1, counts.2
+    )
+}
+
 /// The arguments of `address`: finding ids and an optional `--note TEXT`.
 pub fn address_arguments(args: &[String]) -> Result<(Vec<String>, Option<String>)> {
     let mut ids = Vec::new();
