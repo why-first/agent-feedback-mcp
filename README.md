@@ -6,6 +6,25 @@ Agent Feedback MCP collects structured feedback from coding agents about their w
 
 It is experimental. It is one small executable that never writes to your repositories and sends nothing anywhere.
 
+## How it fits together
+
+Feedback goes through three steps, and the executable serves each of them:
+
+1. **Collect.** Agents report after each finished iteration. This is the main use: you register the executable as an [MCP server](#install), and the agent sees one tool, `submit`. Scripts and CI jobs can report without MCP by calling the same executable, see [without MCP](#without-mcp).
+2. **Evaluate.** You, or the [review skill](#the-review-skill), read the findings with subcommands of the same executable: ranked by place, grouped into causes that keep coming back, counted by kind. See [evaluating the findings](#evaluating-the-findings).
+3. **Decide.** Each cause ends as an issue, an exception for the agents, a dismissal or a watched cluster. You change the documents and rules that caused the friction, and the next iterations show whether it helped.
+
+| You want to | Use |
+|---|---|
+| Let agents report their friction | Register the server in your agent, see [install](#install) |
+| Report from a script or a CI job | `agent-feedback-mcp submit`, see [without MCP](#without-mcp) |
+| Change what agents may report | `feedback.yaml`, see [configuration](#configuration) |
+| Collect somewhere else than your home directory | `AGENT_FEEDBACK_MCP_HOME`, see [where the data lives](#where-the-data-lives) |
+| See where the friction is | `summary`, `findings`, `kinds`, see [evaluating](#evaluating-the-findings) |
+| Track a cause that keeps coming back | `clusters`, see [recurring causes](#recurring-causes) |
+| Feed other tools | `--json`, see [for scripts](#for-scripts-and-dashboards) |
+| Merge findings of other machines or jobs | `import`, see [short-lived environments](#short-lived-environments-and-parallel-agents) |
+
 ## What an agent can do with it
 
 | Tool | Use |
@@ -28,12 +47,14 @@ The instructions of the server tell the agent to call `submit` once for each fin
 
 ### Without MCP
 
-A scripted workflow, for example a kit that is installed into projects, can ask for feedback without registering the server. `instructions` prints what the server sends to an agent at start, with your kinds and exceptions. `submit` reads the JSON of the tool from standard input, validates and stores it exactly as the tool does, and answers `ok` or `disabled`. The exit code is 0 for `ok`, 3 for `disabled` and 1 when the input is refused, for example for an unknown kind:
+The executable is the same one that runs as the MCP server, so a scripted workflow, for example a kit that is installed into projects or a CI job, can ask for feedback without registering anything. `instructions` prints what the server sends to an agent at start, with your kinds and exceptions. `submit` reads the JSON of the tool from standard input, validates and stores it exactly as the tool does, and answers `ok` or `disabled`. The exit code is 0 for `ok`, 3 for `disabled` and 1 when the input is refused, for example for an unknown kind:
 
 ```bash
 agent-feedback-mcp instructions
 echo '{"repo": "/path/to/repo", "ref": "#456", "smooth": true}' | agent-feedback-mcp submit
 ```
+
+The JSON has the same fields as the tool, and `findings` is a list of objects with the fields of the table above. A script or a CI job sets `AGENT_FEEDBACK_MCP_HOME` to decide where the findings go, see [short-lived environments](#short-lived-environments-and-parallel-agents).
 
 ## Install
 
@@ -83,57 +104,103 @@ Every client that can start a stdio MCP server works: give it the command `agent
 
 ## Configuration
 
-`feedback.yaml` has four optional parts. [`feedback.example.yaml`](feedback.example.yaml) shows the defaults.
+The configuration is optional: the file `feedback.yaml` in the [data directory](#where-the-data-lives). Without it, the defaults apply. [`feedback.example.yaml`](feedback.example.yaml) shows them and is part of the release archive.
 
 | Key | Use |
 |---|---|
 | `enabled` | Whether agents are asked for feedback in repositories without an entry under `repos`. Default `true`. |
 | `kinds` | The kinds of findings by the lever you would pull: an id and a one-line hint each. `other` always exists. At most 12. |
-| `exceptions` | Short statements about topics that are decided or handled elsewhere, for example "In Rust repositories, compile time and the choice of language are decided." At most 10 of up to 160 characters. |
+| `exceptions` | Short statements about topics that are decided or handled elsewhere. At most 10 of up to 160 characters. |
 | `repos` | Switch feedback on or off for single repositories, by `owner/name` of the origin remote or by name alone, ignoring case. |
 
-Kinds and exceptions are sent to the agent in every session, which is why they are limited: every entry costs tokens. Exceptions are advice, not a filter. The server tells the agents not to report these topics, and it stores whatever they submit. If a finding on an excepted topic shows up anyway, refine the statement.
+A configuration that adds a kind, silences a topic and switches one repository off:
 
-A repository with feedback switched off is answered with `disabled`, and the agent stops calling for the rest of the session.
+```yaml
+kinds:
+  missing-context: needed information was not where it should be, or not available at all
+  stale-context: documentation, a rule or a configuration was outdated or misleading
+  unclear-requirement: the task left open what was wanted, so a decision or a question was needed
+  tool-gap: a tool was missing, unsuitable, too noisy or too slow for the job
+  late-failure: a check, gate or hook failed late, after work it could have prevented
+  environment: setup, permissions, dependencies or slow commands got in the way
+  slow-ci: the pipeline took long or had to be rerun   # the new kind
+exceptions:
+  - In Rust repositories, compile time and the choice of language are decided.
+repos:
+  example-org/scratch:
+    enabled: false
+```
+
+- `kinds` replaces the default list, so copy the defaults you want to keep, as above. A kind names the lever, what to change, and not the cost: the cost is the `consequence` of a finding. The default kinds are `missing-context`, `stale-context`, `unclear-requirement`, `tool-gap`, `late-failure` and `environment`.
+- Kinds and exceptions are sent to the agent in every session, which is why they are limited: every entry costs tokens. `kinds` tells you which ones nobody chooses, so you can drop them, and whether `other` is overused, so you can add one.
+- Exceptions are advice, not a filter. The server tells the agents not to report these topics, and it stores whatever they submit. If a finding on an excepted topic shows up anyway, refine the statement.
+- A repository with feedback switched off is answered with `disabled`, and the agent stops calling for the rest of the session.
+- Run `agent-feedback-mcp check` after you edit the file: it validates it and shows what it holds. The MCP server reads the file when a session starts, so a change applies to the sessions started afterwards. `agent-feedback-mcp instructions` prints what a new agent would be told.
+
+## Where the data lives
+
+Everything that belongs to your machine is in one directory: `feedback.yaml` and `data/findings.jsonl`. It is `~/.agent-feedback-mcp` unless the environment variable `AGENT_FEEDBACK_MCP_HOME` names another directory. The server, `submit` and every evaluation command use the same one.
+
+`findings.jsonl` is one JSON line per iteration with its findings, plus lines that record what you did with them: findings addressed, clusters, assignments and the tally of purged findings by kind. Do not edit it by hand, read it through the commands below.
 
 ## Evaluating the findings
 
-The findings are one JSON Lines file, `~/.agent-feedback-mcp/data/findings.jsonl`. The executable reads them for you:
+The commands read the findings of every repository unless you narrow them with `--repo`, which takes `owner/name`, the bare name, or the absolute path of a folder in the repository. `--since DAY` (`2026-11-29`) limits `summary` and `findings` to iterations from that day on, which shows whether a change held.
 
 ```bash
 agent-feedback-mcp summary [--repo NAME|PATH] [--since DAY]
 agent-feedback-mcp findings [--repo NAME|PATH] [--since DAY] [--status open|addressed|all] [--kind KIND] [--where TEXT] [--cluster ID|none] [--json]
+agent-feedback-mcp kinds [--repo NAME|PATH] [--json]
+agent-feedback-mcp repos
 agent-feedback-mcp clusters [--repo NAME|PATH] [--status watching|issue|exception|closed|all] [--json]
 agent-feedback-mcp cluster new TITLE --about TEXT [--threshold N]
 agent-feedback-mcp cluster set ID [--status S] [--threshold N]
 agent-feedback-mcp assign CLUSTER ID...
-agent-feedback-mcp kinds [--repo NAME|PATH] [--json]
-agent-feedback-mcp import FILE|-
-agent-feedback-mcp repos
 agent-feedback-mcp address ID... [--note TEXT]
 agent-feedback-mcp purge
+agent-feedback-mcp import FILE|-
 agent-feedback-mcp check
 ```
 
-- `summary` shows how many iterations there were and how many were smooth, then ranks the places that caused open findings by count and worst consequence, with their kinds. The top of that list is the first thing to change. It also lists what helped, which should survive a cleanup.
-- `findings` lists the findings with their ids, evidence and proposed change, and the note of an addressed one. It shows open ones unless you ask for others.
-- `--repo` takes `owner/name`, the bare name, or the absolute path of a folder in the repository. `--since DAY` (`2026-11-29`) limits `summary` and `findings` to iterations from that day on, which shows whether a change held.
-- `clusters` lists the clusters, the causes that keep coming back, with the number of distinct iterations behind each against its threshold. A cluster is due when it reaches the threshold (10 by default) or holds an open `blocked` finding. `cluster new` creates a watched cluster, `assign` puts findings into it, which may come from several repositories, and `cluster set` changes its status (`watching`, `issue`, `exception`, `closed`) or threshold. `summary` shows watched clusters in one line.
-- `kinds` shows how often each kind was chosen, with the share and the day of last use, purged findings included. It shows whether `other` is overused and which kinds nobody chooses.
-- `--json` makes `findings`, `clusters` and `kinds` print one JSON document instead of the text, for scripts and dashboards. The text is for people and skills and may change; the JSON keys are stable, and new keys may be added but none is renamed or removed. `findings` is an array of objects with `id`, `repo`, `ts`, `ref`, `status` (`open` or `addressed`), `kind`, `consequence`, `where`, `evidence`, `change`, `note` (empty if none) and `cluster` (`null` if none). `clusters` is an array with `id`, `status`, `title`, `description`, `threshold`, `iterations`, `worst`, `due` and `repos`. `kinds` is an object with `iterations`, `findings` and `kinds`, whose entries have `kind`, `findings`, `share_percent`, `last_used` (`null` if never chosen) and `configured`. An empty result is `[]`.
+### Reading
 
-  ```bash
-  agent-feedback-mcp findings --status all --json | jq -r '.[] | select(.status == "open") | .where' | sort | uniq -c
-  ```
-- `import` adds the iterations of a findings file, or of standard input for `-`, that are not known yet, and ignores everything else in it. Importing the same file twice adds nothing. See the next section.
+- `summary` shows how many iterations there were and how many were smooth, then ranks the places that caused open findings by count and worst consequence, with their kinds. The top of that list is the first thing to change. It also lists what helped, which should survive a cleanup, and names the watched clusters in one line.
+- `findings` lists the findings with their ids, evidence and proposed change, and the note of an addressed one. It shows open ones unless you ask for others.
+- `kinds` shows how often each kind was chosen, with the share and the day of last use, purged findings included. It shows whether `other` is overused and which kinds nobody chooses.
 - `repos` lists the repositories that have open findings, the most affected first.
+
+### Acting on findings
+
 - `address` marks findings as addressed after you changed something, with an optional note such as the link to the issue that took them over. They stay visible as a baseline: a new finding for the same place afterwards means the change did not hold.
 - `purge` deletes addressed findings, except those of watched clusters, and clusters that are no longer watched. The iterations stay, so the rate of smooth iterations remains correct, and the kinds of the deleted findings stay counted for `kinds`. It takes no arguments; with any argument, `--help` included, it shows the usage and deletes nothing.
-- `check` validates the configuration and shows what it holds. Run it after you edit `feedback.yaml`.
+- `check` validates the configuration, see [configuration](#configuration).
+
+### Recurring causes
+
+Some causes come back and have no fix yet. Instead of discussing them every time, put them into a cluster:
+
+- `cluster new` creates a watched cluster with a title and a description of the cause, `assign` puts findings into it, also findings of several repositories, and `cluster set` changes its status (`watching`, `issue`, `exception`, `closed`) or its threshold.
+- A cluster is **due** when the number of distinct iterations behind it reaches the threshold (10 by default) or when it holds an open `blocked` finding. `clusters` lists them, the due ones first. `summary` shows how many are watched and due.
+- `findings --cluster none` lists the findings that no cluster has yet. Findings of a watched cluster are never purged, so the count survives.
+
+The [review skill](#the-review-skill) does the grouping and talks only about the clusters that are due.
+
+### For scripts and dashboards
+
+`--json` makes `findings`, `clusters` and `kinds` print one JSON document instead of the text. The text is for people and skills and may change; the JSON keys are stable, and new keys may be added but none is renamed or removed.
+
+- `findings` is an array of objects with `id`, `repo`, `ts`, `ref`, `status` (`open` or `addressed`), `kind`, `consequence`, `where`, `evidence`, `change`, `note` (empty if none) and `cluster` (`null` if none).
+- `clusters` is an array with `id`, `status`, `title`, `description`, `threshold`, `iterations`, `worst`, `due` and `repos`.
+- `kinds` is an object with `iterations`, `findings` and `kinds`, whose entries have `kind`, `findings`, `share_percent`, `last_used` (`null` if never chosen) and `configured`.
+- An empty result is `[]`.
+
+```bash
+agent-feedback-mcp findings --status all --json | jq -r '.[] | select(.status == "open") | .where' | sort | uniq -c
+```
 
 ## Short-lived environments and parallel agents
 
-Where the findings live is a property of the environment, never of the agent. `AGENT_FEEDBACK_MCP_HOME` names one directory that holds `feedback.yaml` and `data/findings.jsonl`, for the server, for `submit` and for every evaluation command alike. Without it, the folder `.agent-feedback-mcp` in the home directory is used. The agent does not name it and passes nothing extra to `submit`; set the variable for the whole agent session, in the MCP registration or in the environment of the container or job.
+The [data directory](#where-the-data-lives) is chosen by the environment, never by the agent, which passes nothing extra to `submit`. Set `AGENT_FEEDBACK_MCP_HOME` for the whole agent session, in the MCP registration or in the environment of the container or job.
 
 - **Parallel agents collect separately.** Give each session its own directory, for example a temporary one per job. Nothing is shared and nothing can collide.
 - **Parallel agents collect together.** Point them at the same directory. A submission is one appended line, so concurrent sessions do not corrupt each other.
@@ -154,11 +221,11 @@ An iteration is named by the repository's origin remote, so the findings of a jo
 
 ## The review skill
 
-[`skills/feedback-review`](skills/feedback-review/SKILL.md) evaluates the findings of one repository in a dialog. It clusters them, and for each cluster you decide: a GitHub issue in that repository, an exception, a dismissal, or watching it until it recurs often enough to be due. Watched clusters below their threshold are not discussed again. It also extends the kinds and the exceptions of `feedback.yaml` when the findings call for it. An issue contains only what is in the repository: no paths outside it, no customer names and no secrets, not even the names of environment variables. Copy or link the folder into the skills folder of your agent, for example `~/.claude/skills/`.
+[`skills/feedback-review`](skills/feedback-review/SKILL.md) evaluates the findings in a dialog, for one repository or across several. It first assigns new findings to the clusters you already watch, then clusters the rest, and for each cluster that is due you decide: a GitHub issue in that repository, an exception, a dismissal, or watching it until it recurs often enough to be due. Watched clusters below their threshold are not discussed again. It also proposes changes to the kinds and the exceptions of `feedback.yaml` from the counts of `kinds`, and merges findings files that your workflows collected elsewhere with `import`. An issue contains only what is in the repository: no paths outside it, no customer names and no secrets, not even the names of environment variables. Copy or link the folder into the skills folder of your agent, for example `~/.claude/skills/`.
 
 ## Privacy
 
-Findings contain what agents write about your work, so they stay on your machine: in `~/.agent-feedback-mcp/data`, never in a repository, and nothing is ever sent anywhere. The server opens no network port.
+Findings contain what agents write about your work, so they stay on your machine: in the data directory described [above](#where-the-data-lives), never in a repository, and nothing is ever sent anywhere. The server opens no network port. Moving findings out of a short-lived environment is a step of your own workflow.
 
 ## Development
 
