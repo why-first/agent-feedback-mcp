@@ -18,7 +18,7 @@ pub const MAX_EXCEPTION_CHARS: usize = 160;
 pub const OTHER: &str = "other";
 const OTHER_HINT: &str = "anything that fits none of the above; say what it is in the evidence";
 
-pub const DEFAULT_KINDS: [(&str, &str); 7] = [
+pub const DEFAULT_KINDS: [(&str, &str); 6] = [
     (
         "missing-context",
         "needed information was not where it should be, or not available at all",
@@ -38,10 +38,6 @@ pub const DEFAULT_KINDS: [(&str, &str); 7] = [
     (
         "late-failure",
         "a check, gate or hook failed late, after work it could have prevented",
-    ),
-    (
-        "rework",
-        "own work had to be redone for a reason that was avoidable",
     ),
     (
         "environment",

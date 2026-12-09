@@ -12,7 +12,6 @@ kinds:
   unclear-requirement: the task left open what was wanted, so a decision or a question was needed
   tool-gap: a tool was missing, unsuitable, too noisy or too slow for the job
   late-failure: a check, gate or hook failed late, after work it could have prevented
-  rework: own work had to be redone for a reason that was avoidable
   environment: setup, permissions, dependencies or slow commands got in the way
 
 # Topics that are decided or handled elsewhere. Agents are told not to report them; name the scope in the

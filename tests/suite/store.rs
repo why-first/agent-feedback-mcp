@@ -10,7 +10,7 @@ fn two_iterations(fixture: &Fixture) -> Vec<String> {
     submit(
         &mut server,
         &repo,
-        &json!({"findings": [finding("rework"), finding("tool-gap")]}),
+        &json!({"findings": [finding("late-failure"), finding("tool-gap")]}),
     )
     .unwrap();
     submit(&mut server, &repo, &json!({"smooth": true})).unwrap();
@@ -206,6 +206,9 @@ fn purge_tallies_the_kinds_of_the_deleted_findings() {
     store.purge_addressed().unwrap();
     let tally = store.load().unwrap().tally;
     let count = |kind: &str| tally.iter().find(|t| t.kind == kind).map(|t| t.count);
-    assert_eq!((count("rework"), count("tool-gap")), (Some(1), Some(1)));
+    assert_eq!(
+        (count("late-failure"), count("tool-gap")),
+        (Some(1), Some(1))
+    );
     assert!(tally.iter().all(|t| t.repo == "demo" && t.last.len() == 20));
 }

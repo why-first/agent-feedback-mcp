@@ -104,15 +104,15 @@ fn an_iteration_is_either_smooth_or_has_one_to_five_complete_findings() {
     let mut fails = |rest: Value| submit(&mut server, &repo, &rest).unwrap_err().to_string();
     assert!(fails(json!({})).contains("smooth=true or 1 to 5 findings"));
     assert!(
-        fails(json!({"smooth": true, "findings": [finding("rework")]}))
+        fails(json!({"smooth": true, "findings": [finding("late-failure")]}))
             .contains("without findings")
     );
-    let six: Vec<Value> = (0..6).map(|_| finding("rework")).collect();
+    let six: Vec<Value> = (0..6).map(|_| finding("late-failure")).collect();
     assert!(fails(json!({"findings": six})).contains("at most 5"));
-    let mut incomplete = finding("rework");
+    let mut incomplete = finding("late-failure");
     incomplete.as_object_mut().unwrap().remove("evidence");
     assert!(fails(json!({"findings": [incomplete]})).contains("evidence is required"));
-    let mut vague = finding("rework");
+    let mut vague = finding("late-failure");
     vague["consequence"] = json!("terrible");
     assert!(fails(json!({"findings": [vague]})).contains("unknown consequence"));
     assert!(fails(json!({"smooth": true, "helped": ["a", "b", "c"]})).contains("at most 2"));
@@ -216,7 +216,7 @@ fn the_checkout_is_not_changed_by_a_submission() {
     submit(
         &mut server,
         &repo,
-        &json!({"findings": [finding("rework")]}),
+        &json!({"findings": [finding("late-failure")]}),
     )
     .unwrap();
     submit(&mut server, &repo, &json!({"smooth": true})).unwrap();

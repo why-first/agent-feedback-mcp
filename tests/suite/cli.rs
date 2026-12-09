@@ -42,7 +42,7 @@ fn filled(fixture: &Fixture) {
     submit(
         &mut server,
         &b,
-        &json!({"findings": [with("rework", "release.yml", "blocked")]}),
+        &json!({"findings": [with("late-failure", "release.yml", "blocked")]}),
     )
     .unwrap();
 }
@@ -65,9 +65,9 @@ fn the_summary_ranks_places_and_shows_the_smooth_rate() {
         findings: 4 open, 0 addressed\n\
         open findings by place: where | count | worst consequence | kinds\n\
         \x20 AGENTS.md | 2 | rework | stale-context, missing-context\n\
-        \x20 release.yml | 1 | blocked | rework\n\
+        \x20 release.yml | 1 | blocked | late-failure\n\
         \x20 mise.toml | 1 | noticed | tool-gap\n\
-        by kind: missing-context 1, rework 1, stale-context 1, tool-gap 1\n\
+        by kind: late-failure 1, missing-context 1, stale-context 1, tool-gap 1\n\
         by consequence: blocked 1, rework 1, extra-steps 1, noticed 1\n\
         helped (keep as is): count | what\n\
         \x20 2 | for_files\n\
@@ -146,7 +146,7 @@ fn the_check_reports_what_the_configuration_holds() {
     let text = cli::check(&config, Path::new("/nonexistent/feedback.yaml"));
     assert_eq!(
         text,
-        "configuration ok: /nonexistent/feedback.yaml (no file, defaults in use)\nenabled: true\nkinds: 7 and other\nexceptions: 1\nrepository overrides: 1\n"
+        "configuration ok: /nonexistent/feedback.yaml (no file, defaults in use)\nenabled: true\nkinds: 6 and other\nexceptions: 1\nrepository overrides: 1\n"
     );
 }
 
@@ -464,7 +464,7 @@ fn kinds_are_counted_with_purged_findings_and_unused_ones_show() {
     fixture.store().address(&ids, None).unwrap();
     fixture.store().purge_addressed().unwrap();
     assert_eq!(kinds(&[]), before);
-    assert!(kinds(&["--repo", "beta"]).contains("  rework | 1 | 100% |"));
+    assert!(kinds(&["--repo", "beta"]).contains("  late-failure | 1 | 100% |"));
     assert!(kinds(&["--repo", "beta"]).contains("  tool-gap | 0 | 0% | never\n"));
     assert!(Filter::for_repo(&args(&["--since", "2026-01-01"])).is_err());
 }
