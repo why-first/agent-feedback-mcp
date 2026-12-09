@@ -12,7 +12,7 @@ Feedback goes through three steps, and the executable serves each of them:
 
 1. **Collect.** Agents report after each finished iteration. This is the main use: you register the executable as an [MCP server](#install), and the agent sees one tool, `submit`. Scripts and CI jobs can report without MCP by calling the same executable, see [without MCP](#without-mcp).
 2. **Evaluate.** You, or the [review skill](#the-review-skill), read the findings with subcommands of the same executable: ranked by place, grouped into causes that keep coming back, counted by kind. See [evaluating the findings](#evaluating-the-findings).
-3. **Decide.** Each cause ends as an issue, an exception for the agents, a dismissal or a watched cluster. You change the documents and rules that caused the friction, and the next iterations show whether it helped.
+3. **Decide.** Each cause ends as an issue, an exception for the agents, a dismissal or a [cluster](#recurring-causes) that you keep watching. You change the documents and rules that caused the friction, and the next iterations show whether it helped.
 
 | You want to | Use |
 |---|---|
@@ -41,7 +41,7 @@ It is the only tool on purpose: every tool definition costs tokens in every sess
 | `evidence` | What happened, concretely. |
 | `change` | What to change where, so that it does not happen again. |
 
-Besides, `submit` takes the absolute path of the repository folder (`repo`), a reference to the iteration (`ref`, a commit hash or an issue number) and at most two things that `helped` and should stay as they are. The server adds the time, the client name and the session, and names the repository by the `owner/name` of its origin remote.
+`submit` also takes the absolute path of the repository folder (`repo`), a reference to the iteration (`ref`, a commit hash or an issue number) and at most two things that `helped` and should stay as they are. The server adds the time, the client name and the session, and names the repository by the `owner/name` of its origin remote, or by the name of its folder when the checkout has no remote.
 
 The instructions of the server tell the agent to call `submit` once for each finished issue, before it pushes, also when nothing got in the way: a smooth iteration is data too, because it makes the rate of friction computable. When rework or a failing hook causes new friction afterwards, the agent calls it again with the same `ref` and only the new findings; every call is stored as its own iteration. Put the same rule into the instructions of your agents, for example: "Before pushing, call `submit` of the `agent-feedback` server with `repo` and `ref`."
 
@@ -54,7 +54,26 @@ agent-feedback-mcp instructions
 echo '{"repo": "/path/to/repo", "ref": "#456", "smooth": true}' | agent-feedback-mcp submit
 ```
 
-The JSON has the same fields as the tool, and `findings` is a list of objects with the fields of the table above. A script or a CI job sets `AGENT_FEEDBACK_MCP_HOME` to decide where the findings go, see [short-lived environments](#short-lived-environments-and-parallel-agents).
+The JSON has the same fields as the tool. A submission with findings looks like this:
+
+```json
+{
+  "repo": "/path/to/repo",
+  "ref": "#456",
+  "findings": [
+    {
+      "kind": "stale-context",
+      "where": "AGENTS.md",
+      "consequence": "extra-steps",
+      "evidence": "The documented test command no longer exists.",
+      "change": "Update the test command in AGENTS.md."
+    }
+  ],
+  "helped": ["for_files"]
+}
+```
+
+A script or a CI job sets `AGENT_FEEDBACK_MCP_HOME` to decide where the findings go, see [short-lived environments](#short-lived-environments-and-parallel-agents).
 
 ## Install
 
@@ -63,8 +82,8 @@ Agent Feedback MCP is one native executable without dependencies for macOS and L
 1. Download the archive for your platform from the [latest release](https://github.com/why-first/agent-feedback-mcp/releases/latest): `agent-feedback-mcp-vX.Y.Z-aarch64-apple-darwin.tar.gz`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu` or `aarch64-unknown-linux-gnu`. Check it against `SHA256SUMS`, unpack it and put `agent-feedback-mcp` where you keep programs, for example `~/.local/bin`.
 
    ```bash
-   tar -xzf agent-feedback-mcp-v0.1.0-aarch64-apple-darwin.tar.gz
-   install -m 755 agent-feedback-mcp-v0.1.0-aarch64-apple-darwin/agent-feedback-mcp ~/.local/bin/
+   tar -xzf agent-feedback-mcp-v0.3.0-aarch64-apple-darwin.tar.gz
+   install -m 755 agent-feedback-mcp-v0.3.0-aarch64-apple-darwin/agent-feedback-mcp ~/.local/bin/
    ```
 
    The macOS executable is not notarized yet. If macOS blocks it, remove the quarantine mark once: `xattr -d com.apple.quarantine ~/.local/bin/agent-feedback-mcp`.
@@ -72,16 +91,16 @@ Agent Feedback MCP is one native executable without dependencies for macOS and L
    With [mise](https://mise.jdx.dev) you can install a release and pin its version instead:
 
    ```bash
-   mise use --global github:why-first/agent-feedback-mcp@0.1.0
+   mise use --global github:why-first/agent-feedback-mcp@0.3.0
    ```
 
    Register the shim `~/.local/share/mise/shims/agent-feedback-mcp` in step 3, so that the registration survives updates.
 
-2. Optionally create your configuration. Without it, the defaults apply. `~/.agent-feedback-mcp` holds everything that belongs to your machine: `feedback.yaml` and the collected `data/`. Set `AGENT_FEEDBACK_MCP_HOME` to a directory to use another place; see [short-lived environments](#short-lived-environments-and-parallel-agents). The archive contains `feedback.example.yaml` to start from, and [this repository](feedback.example.yaml) too.
+2. Optionally create your configuration, see [configuration](#configuration). Without it, the defaults apply. `~/.agent-feedback-mcp` holds everything that belongs to your machine: `feedback.yaml` and the collected `data/`. Set `AGENT_FEEDBACK_MCP_HOME` to a directory to use another place, see [where the data lives](#where-the-data-lives).
 
 3. Register the server with your agent. The command is always the path to the executable, without arguments.
 
-To build it yourself instead: `cargo build --release` produces `target/release/agent-feedback-mcp`.
+To build the executable yourself instead of downloading it, run `cargo build --release`; it produces `target/release/agent-feedback-mcp`.
 
 ### Claude Code
 
@@ -109,7 +128,7 @@ The configuration is optional: the file `feedback.yaml` in the [data directory](
 | Key | Use |
 |---|---|
 | `enabled` | Whether agents are asked for feedback in repositories without an entry under `repos`. Default `true`. |
-| `kinds` | The kinds of findings by the lever you would pull: an id and a one-line hint each. `other` always exists. At most 12. |
+| `kinds` | The kinds of findings by the lever you would pull: an id and a one-line hint each. `other` always exists and does not count. At most 12. |
 | `exceptions` | Short statements about topics that are decided or handled elsewhere. At most 10 of up to 160 characters. |
 | `repos` | Switch feedback on or off for single repositories, by `owner/name` of the origin remote or by name alone, ignoring case. |
 
@@ -132,9 +151,9 @@ repos:
 ```
 
 - `kinds` replaces the default list, so copy the defaults you want to keep, as above. A kind names the lever, what to change, and not the cost: the cost is the `consequence` of a finding. The default kinds are `missing-context`, `stale-context`, `unclear-requirement`, `tool-gap`, `late-failure` and `environment`.
-- Kinds and exceptions are sent to the agent in every session, which is why they are limited: every entry costs tokens. `kinds` tells you which ones nobody chooses, so you can drop them, and whether `other` is overused, so you can add one.
+- Kinds and exceptions are sent to the agent in every session, which is why they are limited: every entry costs tokens. The command `agent-feedback-mcp kinds` shows which kinds nobody chooses, so you can drop them, and whether `other` is overused, so you can add one.
 - Exceptions are advice, not a filter. The server tells the agents not to report these topics, and it stores whatever they submit. If a finding on an excepted topic shows up anyway, refine the statement.
-- A repository with feedback switched off is answered with `disabled`, and the agent stops calling for the rest of the session.
+- A repository with feedback switched off is answered with `disabled`, and the agent stops calling for the rest of the session. With `enabled: false` at the top and `enabled: true` under `repos` for single repositories, only those repositories report.
 - Run `agent-feedback-mcp check` after you edit the file: it validates it and shows what it holds. The MCP server reads the file when a session starts, so a change applies to the sessions started afterwards. `agent-feedback-mcp instructions` prints what a new agent would be told.
 
 ## Where the data lives
@@ -163,6 +182,22 @@ agent-feedback-mcp check
 ```
 
 ### Reading
+
+A summary of three iterations looks like this:
+
+```text
+iterations: 3, smooth: 1 (33%)
+findings: 3 open, 0 addressed
+open findings by place: where | count | worst consequence | kinds
+  AGENTS.md | 2 | rework | stale-context
+  mise.toml | 1 | noticed | tool-gap
+by kind: stale-context 2, tool-gap 1
+by consequence: rework 1, extra-steps 1, noticed 1
+helped (keep as is): count | what
+  1 | for_files
+```
+
+The commands that change something take finding ids from `findings`, which prints one first line per finding with its id, for example `483b1d381.1 | example-org/app | 2026-12-09 | #12 | open`. Cluster ids look like `c1`.
 
 - `summary` shows how many iterations there were and how many were smooth, then ranks the places that caused open findings by count and worst consequence, with their kinds. The top of that list is the first thing to change. It also lists what helped, which should survive a cleanup, and names the watched clusters in one line.
 - `findings` lists the findings with their ids, evidence and proposed change, and the note of an addressed one. It shows open ones unless you ask for others.
@@ -200,18 +235,27 @@ agent-feedback-mcp findings --status all --json | jq -r '.[] | select(.status ==
 
 ## Short-lived environments and parallel agents
 
-The [data directory](#where-the-data-lives) is chosen by the environment, never by the agent, which passes nothing extra to `submit`. Set `AGENT_FEEDBACK_MCP_HOME` for the whole agent session, in the MCP registration or in the environment of the container or job.
+The [data directory](#where-the-data-lives) is chosen by the environment, never by the agent, which passes nothing extra to `submit`. Set `AGENT_FEEDBACK_MCP_HOME` for the whole agent session, in the environment of the container or job or in the MCP registration:
+
+```bash
+claude mcp add --scope user --env AGENT_FEEDBACK_MCP_HOME=/path/to/dir agent-feedback -- ~/.local/bin/agent-feedback-mcp
+```
+
+```toml
+[mcp_servers.agent-feedback.env]
+AGENT_FEEDBACK_MCP_HOME = "/path/to/dir"
+```
 
 - **Parallel agents collect separately.** Give each session its own directory, for example a temporary one per job. Nothing is shared and nothing can collide.
 - **Parallel agents collect together.** Point them at the same directory. A submission is one appended line, so concurrent sessions do not corrupt each other.
 - **A container or CI job that disappears.** Let the variable point into the job's workspace. The server never sends anything and never writes into a repository, so moving the findings out is a step of your workflow after the agent has finished: copy `$AGENT_FEEDBACK_MCP_HOME/data/findings.jsonl` to a bucket, an artifact store or an address, with the credentials the workflow already has.
-- **Back on your machine.** `agent-feedback-mcp import findings.jsonl` (or `... | agent-feedback-mcp import -`) merges such a file into your own findings. Iterations that are already there are skipped by their id, so files may overlap, be concatenated or be imported again.
+- **Back on your machine.** `agent-feedback-mcp import findings.jsonl` (or `... | agent-feedback-mcp import -`) merges such a file into your own findings. Iterations that are already there are skipped by their id, so files may overlap, be concatenated or be imported again. Only the iterations with their findings come over: addressed marks, clusters and the tally of the sending side stay there.
 
 ```bash
 # in the job: collect into the workspace, then move the file out after the agent
 export AGENT_FEEDBACK_MCP_HOME="$RUNNER_TEMP/agent-feedback"
 agent-feedback-mcp submit < submission.json          # or an agent with the MCP server registered
-aws s3 cp "$AGENT_FEEDBACK_MCP_HOME/data/findings.jsonl" "s3://bucket/feedback/$JOB_ID.jsonl"
+aws s3 cp "$AGENT_FEEDBACK_MCP_HOME/data/findings.jsonl" "s3://bucket/feedback/$JOB_ID.jsonl"   # or any other transport: a CI artifact, scp, curl --data-binary
 
 # on your machine
 aws s3 cp "s3://bucket/feedback/$JOB_ID.jsonl" - | agent-feedback-mcp import -
