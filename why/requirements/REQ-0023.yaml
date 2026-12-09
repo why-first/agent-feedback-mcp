@@ -1,0 +1,8 @@
+id: REQ-0023
+name: Summary Shows Watched Clusters in One Line
+area: evaluation
+description: >-
+  The summary states how many clusters are watched and how many of them are due, with the highest count against its threshold among those that are not.
+rationale: Watched causes stay visible without being discussed again, and the user can ask for the detail.
+decisions:
+- DEC-0005

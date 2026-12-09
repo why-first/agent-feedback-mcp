@@ -317,3 +317,181 @@ fn the_guide_gives_a_client_without_mcp_the_instructions_kinds_and_exceptions() 
     assert!(guide.contains("- slow-ci: the pipeline took long"));
     assert!(guide.contains("agent-feedback-mcp submit"));
 }
+
+fn open_ids(fixture: &Fixture) -> Vec<String> {
+    fixture
+        .store()
+        .load()
+        .unwrap()
+        .iterations
+        .iter()
+        .flat_map(|i| i.findings.iter().map(|f| f.id.clone()))
+        .collect()
+}
+
+fn list_clusters(fixture: &Fixture, options: &[&str]) -> String {
+    let (filter, status) = cli::cluster_filter(&args(options)).unwrap();
+    cli::clusters(&fixture.store().load().unwrap(), &filter, status.as_deref())
+}
+
+// @verifies REQ-0022
+#[test]
+fn clusters_show_their_count_against_the_threshold_and_when_they_are_due() {
+    let fixture = Fixture::new();
+    assert_eq!(list_clusters(&fixture, &[]), "no clusters\n");
+    filled(&fixture);
+    let ids = open_ids(&fixture);
+    let store = fixture.store();
+    let docs = store
+        .create_cluster("stale docs", "docs are outdated", Some(2))
+        .unwrap();
+    store.assign(&docs, &ids[..2]).unwrap();
+    let text = list_clusters(&fixture, &[]);
+    assert!(
+        text.starts_with("c1 | watching | 1/2 iterations | worst: rework | not due\n"),
+        "{text}"
+    );
+    assert!(
+        text.contains(
+            "  title: stale docs\n  repos: example-org/alpha\n  about: docs are outdated\n"
+        )
+    );
+    store.assign(&docs, &ids[3..]).unwrap();
+    let text = list_clusters(&fixture, &[]);
+    assert!(
+        text.contains("| 2/2 iterations | worst: blocked | due\n"),
+        "{text}"
+    );
+    assert!(text.contains("repos: example-org/alpha, example-org/beta"));
+    assert!(list_clusters(&fixture, &["--repo", "beta"]).contains("1/2 iterations"));
+    assert_eq!(
+        list_clusters(&fixture, &["--status", "closed"]),
+        "no clusters\n"
+    );
+}
+
+// @verifies REQ-0022
+#[test]
+fn a_blocked_finding_makes_a_cluster_due_below_the_threshold() {
+    let fixture = Fixture::new();
+    filled(&fixture);
+    let ids = open_ids(&fixture);
+    let id = fixture
+        .store()
+        .create_cluster("release", "release fails", None)
+        .unwrap();
+    fixture.store().assign(&id, &ids[3..]).unwrap();
+    assert!(list_clusters(&fixture, &[]).contains("| 1/10 iterations | worst: blocked | due\n"));
+}
+
+// @verifies REQ-0022
+#[test]
+fn findings_can_be_listed_by_cluster_or_without_one() {
+    let fixture = Fixture::new();
+    filled(&fixture);
+    let ids = open_ids(&fixture);
+    let id = fixture
+        .store()
+        .create_cluster("docs", "docs are outdated", None)
+        .unwrap();
+    fixture.store().assign(&id, &ids[..1]).unwrap();
+    let dataset = fixture.store().load().unwrap();
+    let list = |options: &[&str]| cli::findings(&dataset, &Filter::parse(&args(options)).unwrap());
+    assert_eq!(list(&["--cluster", "none"]).matches(" | open\n").count(), 3);
+    let own = list(&["--cluster", &id]);
+    assert_eq!(own.matches(" | open\n").count(), 1);
+    assert!(own.contains("  cluster: c1\n"));
+    assert!(!list(&["--cluster", "none"]).contains("cluster: c1"));
+}
+
+// @verifies REQ-0023
+#[test]
+fn the_summary_names_watched_clusters_in_one_line() {
+    let fixture = Fixture::new();
+    filled(&fixture);
+    let ids = open_ids(&fixture);
+    let summary = || {
+        cli::summary(
+            &fixture.store().load().unwrap(),
+            &Filter::for_summary(&[]).unwrap(),
+        )
+    };
+    assert!(!summary().contains("clusters:"));
+    let store = fixture.store();
+    let slow = store
+        .create_cluster("slow", "tool is slow", Some(4))
+        .unwrap();
+    store.assign(&slow, &ids[2..3]).unwrap();
+    assert!(
+        summary().contains(
+            "findings: 4 open, 0 addressed\nclusters: 1 watched, 0 due; closest to due: 1/4\n"
+        ),
+        "{}",
+        summary()
+    );
+    let release = store
+        .create_cluster("release", "release fails", None)
+        .unwrap();
+    store.assign(&release, &ids[3..]).unwrap();
+    assert!(summary().contains("clusters: 2 watched, 1 due; closest to due: 1/4\n"));
+    store
+        .update_cluster(&release, Some("closed"), None)
+        .unwrap();
+    assert!(summary().contains("clusters: 1 watched, 0 due; closest to due: 1/4\n"));
+}
+
+// @verifies REQ-0024
+#[test]
+fn kinds_are_counted_with_purged_findings_and_unused_ones_show() {
+    let fixture = Fixture::new();
+    let config = Config::parse("").unwrap();
+    let kinds = |options: &[&str]| {
+        cli::kinds(
+            &fixture.store().load().unwrap(),
+            &config,
+            &Filter::for_repo(&args(options)).unwrap(),
+        )
+    };
+    assert_eq!(kinds(&[]), "no feedback collected yet\n");
+    filled(&fixture);
+    let ids = open_ids(&fixture);
+    let today = agent_feedback_mcp::store::timestamp();
+    let today = today.get(..10).unwrap();
+    let before = kinds(&[]);
+    assert!(before.starts_with("iterations: 4, findings: 4 (purged ones included)\nkind | findings | share | last used\n"), "{before}");
+    assert!(before.contains(&format!("  tool-gap | 1 | 25% | {today}\n")));
+    assert!(before.contains("  other | 0 | 0% | never\n"));
+    fixture.store().address(&ids, None).unwrap();
+    fixture.store().purge_addressed().unwrap();
+    assert_eq!(kinds(&[]), before);
+    assert!(kinds(&["--repo", "beta"]).contains("  rework | 1 | 100% |"));
+    assert!(kinds(&["--repo", "beta"]).contains("  tool-gap | 0 | 0% | never\n"));
+    assert!(Filter::for_repo(&args(&["--since", "2026-01-01"])).is_err());
+}
+
+// @verifies REQ-0021
+#[test]
+fn cluster_arguments_are_checked() {
+    let new = |items: &[&str]| cli::cluster_new_arguments(&args(items));
+    assert_eq!(
+        new(&["title", "--about", "why", "--threshold", "7"]).unwrap(),
+        ("title".to_string(), "why".to_string(), Some(7))
+    );
+    assert!(new(&["title"]).unwrap_err().to_string().contains("--about"));
+    assert!(new(&["--about", "x"]).is_err());
+    assert!(new(&["t", "--about", "x", "--threshold", "many"]).is_err());
+    let set = |items: &[&str]| cli::cluster_set_arguments(&args(items));
+    assert!(set(&["c1"]).is_err());
+    assert_eq!(
+        set(&["c1", "--status", "closed"]).unwrap().1.as_deref(),
+        Some("closed")
+    );
+    assert!(cli::assign_arguments(&args(&["c1"])).is_err());
+    assert_eq!(
+        cli::assign_arguments(&args(&["c1", "a.1", "a.2"]))
+            .unwrap()
+            .1
+            .len(),
+        2
+    );
+}

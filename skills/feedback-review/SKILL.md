@@ -1,15 +1,15 @@
 ---
 name: feedback-review
-description: Reviews the findings that coding agents collected with the agent-feedback MCP for one repository, in a dialog. Clusters them, turns each cluster into a GitHub issue, an exception or a dismissal, and maintains the kinds and exceptions of feedback.yaml. Use when the user asks to review or evaluate agent feedback, or types /feedback-review.
+description: Reviews the findings that coding agents collected with the agent-feedback MCP for one repository, in a dialog. Clusters them, keeps recurring causes as watched clusters with a threshold, turns each cluster into a GitHub issue, an exception or a dismissal, and maintains the kinds and exceptions of feedback.yaml. Use when the user asks to review or evaluate agent feedback, or types /feedback-review.
 ---
 
 # Feedback review
 
-Evaluate the findings of exactly one repository, decide per cluster what happens, and leave nothing behind that was not agreed. Talk to the user informally ("du"). Nothing outward-facing happens without their explicit yes, cluster by cluster.
+Evaluate the findings, decide per cluster what happens, and leave nothing behind that was not agreed. Talk to the user informally ("du"). Nothing outward-facing happens without their explicit yes, cluster by cluster.
 
 ## Rules that always hold
 
-- Work on one repository per run. Never mix findings of several repositories.
+- Clusters may span repositories, because a cause often sits in something they share. An issue always goes to exactly one repository, and its text never carries evidence that belongs to another one.
 - Read and change findings only through the `agent-feedback-mcp` commands. Never edit `findings.jsonl` by hand.
 - Change `feedback.yaml` only after showing the diff and getting a yes, then run `agent-feedback-mcp check`.
 - Never create, comment on or close a GitHub issue without showing the final text first. Never close an issue.
@@ -18,21 +18,28 @@ Evaluate the findings of exactly one repository, decide per cluster what happens
 ## Steps
 
 1. **Preconditions.** `agent-feedback-mcp --version` and `gh auth status` must work. Otherwise tell the user what is missing and stop; do not install anything.
-2. **Choose the repository.** Start with the repository of the working folder: `agent-feedback-mcp summary --repo "$PWD"` (an absolute folder path names its repository, also inside worktrees and subfolders).
-   - With open findings: continue with it.
+2. **Choose the scope.** Start with the repository of the working folder: `agent-feedback-mcp summary --repo "$PWD"` (an absolute folder path names its repository, also inside worktrees and subfolders).
+   - With open findings: continue with it. When the user wants causes across repositories, leave out `--repo` in the commands below.
    - Without any: run `agent-feedback-mcp repos`, show the list, let the user pick one (name it by the `owner/name` shown), and continue with that repository only. If the list is empty, say there is nothing to review and stop.
    - Issues need a GitHub repository. If the repository's name has no `owner/`, it has no remote: review and dismiss are possible, issues are not; say so.
-3. **Overview.** Show `summary --repo REPO` in two or three lines: iterations, smooth rate, the top places. Note the `helped (keep as is)` list; no change may remove what is listed there.
-4. **Cluster.** Read `findings --repo REPO` and group the open findings by cause, not by spelling: the same place is written in different ways. Rank clusters by count, then by worst consequence (`blocked` > `rework` > `extra-steps` > `noticed`). Present them one at a time, most costly first: what happens, how often, the worst consequence, the evidence in your own words, the changes the agents proposed merged into one.
+3. **Overview.** Show `summary --repo REPO` in two or three lines: iterations, smooth rate, the top places and the `clusters:` line (watched, due, closest to due). Do not discuss watched clusters that are not due; name them only when the user asks (`clusters`). Note the `helped (keep as is)` list; no change may remove what is listed there.
+4. **Match, then cluster.** Run `clusters --repo REPO` and `findings --repo REPO --cluster none`.
+   - First assign every unassigned finding that belongs to a watched cluster (`assign CLUSTER ID...`), judging by cause, not by spelling. Report it in one line ("3 findings assigned to ...") and take back what the user corrects.
+   - Group the rest by cause, the same place is written in different ways, and rank the groups by count, then by worst consequence (`blocked` > `rework` > `extra-steps` > `noticed`).
+   - Present, one at a time, the clusters that are **due** (`due` in the list) and the new groups, most costly first: what happens, how often, the worst consequence, the evidence in your own words, the changes the agents proposed merged into one.
 5. **Decide per cluster.** Offer exactly these, with a recommendation:
-   - **Issue**: the cause can be fixed in the repository. Continue with "Create an issue".
-   - **Exception**: the finding is known and accepted, for example a slow compile that is the price of the chosen language. Write one sentence of at most 160 characters in the form the agents read ("Do not suggest ..., decided because ..."), add it to `exceptions` (at most 10), then `address` the cluster with a note naming the exception.
-   - **Dismiss**: no action. `address` the cluster with a note such as `dismissed`.
-   - **Keep open**: leave it and collect more.
-6. **Kinds.** When three or more open findings use `other` and share a lever, propose a new kind (id, one-line hint) for `feedback.yaml` (at most 12 kinds). Propose removing a kind that nothing has used over a long time. Always validate with `check`.
+   - **Issue**: the cause can be fixed in the repository. Continue with "Create an issue", then `cluster set ID --status issue` (create the cluster first with `cluster new` when it is a new group).
+   - **Exception**: the finding is known and accepted, for example a slow compile that is the price of the chosen language. Write one sentence of at most 160 characters in the form the agents read ("Do not suggest ..., decided because ..."), add it to `exceptions` (at most 10), then `address` the findings with a note naming the exception and `cluster set ID --status exception`.
+   - **Dismiss**: a one-off, no action. `address` the findings with a note such as `dismissed`; they are purged later and the cause starts at zero if it comes back.
+   - **Watch**: not a one-off and no solution yet. `cluster new "TITLE" --about "the cause, the typical place and kind, in one or two sentences"` for a new group, then `assign` its findings. The description is what the next run matches against, so it must be specific. Propose the threshold (10 iterations by default) and let the user change it. A cluster that reached its threshold and stays unresolved is offered the same again with a higher threshold: propose twice the old one (`cluster set ID --threshold N`); the user may name another.
+6. **Kinds.** Run `kinds --repo REPO` (without `--repo` for all repositories); it counts purged findings too. Show it when the user asks and when it suggests a change: a large share for `other`, or a configured kind that is `never` used over many iterations.
+   - When `other` is large, or three or more findings that use it share a lever (`findings --kind other`), propose a new kind (id, one-line hint) for `feedback.yaml` (at most 12 kinds).
+   - Propose removing a kind that was hardly or never used over many iterations; say how many iterations the count covers.
+   - A kind names the lever to pull, a consequence the cost. Point out a kind that only restates a consequence.
+   - Always validate with `check`.
 7. **Repository switch.** When the smooth rate is above 90% over at least 20 iterations and few findings are open, offer `repos: OWNER/NAME: enabled: false`.
-8. **Purge.** At the end offer `agent-feedback-mcp purge` and say what it deletes (the addressed findings and their notes; the iterations stay). Run it only after a yes.
-9. **Close.** Report what was done per cluster. For clusters addressed earlier, `summary --since DAY` and `findings --since DAY --status all` show whether the problem came back after the change: say so.
+8. **Purge.** At the end offer `agent-feedback-mcp purge` and say what it deletes (the addressed findings and their notes, except the findings of watched clusters; clusters that are no longer watched; the iterations stay and the kinds stay counted). Run it only after a yes.
+9. **Close.** Report what was done per cluster. For clusters with status `issue` or `exception`, `summary --since DAY` and `findings --since DAY --status all` show whether the problem came back after the change: say so.
 
 ## Create an issue
 

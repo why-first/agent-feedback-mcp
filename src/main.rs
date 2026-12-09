@@ -20,14 +20,25 @@ Usage:
       Print the instructions and the description of submit, with the configured kinds and exceptions
   agent-feedback-mcp summary [--repo NAME|PATH] [--since DAY]
       Count iterations and open findings by place, kind and consequence
-  agent-feedback-mcp findings [--repo NAME|PATH] [--since DAY] [--status open|addressed|all] [--kind KIND] [--where TEXT]
+  agent-feedback-mcp findings [--repo NAME|PATH] [--since DAY] [--status open|addressed|all] [--kind KIND] [--where TEXT] [--cluster ID|none]
       List findings with their ids (default: open ones)
+  agent-feedback-mcp clusters [--repo NAME|PATH] [--status watching|issue|exception|closed|all]
+      List the clusters of recurring causes with their count against the threshold (default: watching ones)
+  agent-feedback-mcp cluster new TITLE --about TEXT [--threshold N]
+      Create a watched cluster and print its id; the threshold is the number of iterations at which it is due (10)
+  agent-feedback-mcp cluster set ID [--status S] [--threshold N]
+      Change the status or the threshold of a cluster
+  agent-feedback-mcp assign CLUSTER ID...
+      Assign findings to a cluster
+  agent-feedback-mcp kinds [--repo NAME|PATH]
+      Count how often each kind was chosen, purged findings included
   agent-feedback-mcp repos
       List the repositories with open findings
   agent-feedback-mcp address ID... [--note TEXT]
       Mark findings as addressed, with a note such as the link to an issue
   agent-feedback-mcp purge
-      Delete addressed findings; the iterations stay. Takes no arguments
+      Delete addressed findings except those of watched clusters; the iterations stay, the kinds are tallied. Takes
+      no arguments
   agent-feedback-mcp check
       Validate the configuration
   agent-feedback-mcp --version
@@ -63,6 +74,22 @@ fn main() -> ExitCode {
         Some("findings") => {
             Filter::parse(rest).and_then(|f| Ok(cli::findings(&Store::new().load()?, &f)))
         }
+        Some("clusters") => cli::cluster_filter(rest).and_then(|(filter, status)| {
+            Ok(cli::clusters(
+                &Store::new().load()?,
+                &filter,
+                status.as_deref(),
+            ))
+        }),
+        Some("cluster") => cluster(rest),
+        Some("assign") => assign(rest),
+        Some("kinds") => Filter::for_repo(rest).and_then(|f| {
+            Ok(cli::kinds(
+                &Store::new().load()?,
+                &Config::load_default()?,
+                &f,
+            ))
+        }),
         Some("repos") => Store::new().load().map(|d| cli::repos(&d)),
         Some("address") => address(rest),
         Some("purge") if matches!(rest, [flag] if flag == "--help" || flag == "-h") => {
@@ -115,4 +142,26 @@ fn address(args: &[String]) -> Result<String> {
     let (ids, note) = cli::address_arguments(args)?;
     Store::new().address(&ids, note.as_deref())?;
     Ok(format!("addressed {} findings\n", ids.len()))
+}
+
+fn cluster(args: &[String]) -> Result<String> {
+    match args.split_first() {
+        Some((verb, rest)) if verb == "new" => {
+            let (title, about, threshold) = cli::cluster_new_arguments(rest)?;
+            let id = Store::new().create_cluster(&title, &about, threshold)?;
+            Ok(format!("created cluster {id}\n"))
+        }
+        Some((verb, rest)) if verb == "set" => {
+            let (id, status, threshold) = cli::cluster_set_arguments(rest)?;
+            Store::new().update_cluster(&id, status.as_deref(), threshold)?;
+            Ok(format!("updated cluster {id}\n"))
+        }
+        _ => anyhow::bail!("cluster takes new or set"),
+    }
+}
+
+fn assign(args: &[String]) -> Result<String> {
+    let (cluster, ids) = cli::assign_arguments(args)?;
+    Store::new().assign(&cluster, &ids)?;
+    Ok(format!("assigned {} findings to {cluster}\n", ids.len()))
 }

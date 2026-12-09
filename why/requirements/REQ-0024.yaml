@@ -1,0 +1,6 @@
+id: REQ-0024
+name: Kind Statistics Survive the Purge
+area: evaluation
+description: >-
+  Purging counts the kinds of the findings it deletes per repository in a tally that keeps the number and the day of the last use, and the kinds command lists every configured kind and every kind found in the data with the number of findings, purged ones included, the share of all findings and the day of last use, or never, for one repository or for all.
+rationale: Whether a kind is overused, such as other, or hardly ever chosen is only visible over a long time, and purging must not erase that history.

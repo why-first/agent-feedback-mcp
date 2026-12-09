@@ -1,0 +1,8 @@
+id: REQ-0022
+name: Clusters Are Listed with Their Count and Due State
+area: evaluation
+description: >-
+  The clusters command lists the clusters with title, description, status, threshold, repositories, the number of distinct iterations behind them, the worst consequence and whether they are due, for one repository or for all. A cluster is due when its count reaches its threshold or when one of its findings is blocked. The list of findings can be restricted to findings without a cluster.
+rationale: The review matches new findings against known clusters first and talks only about what is due, so it needs the count and the due state from the executable instead of recomputing them.
+decisions:
+- DEC-0005

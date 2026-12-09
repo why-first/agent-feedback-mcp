@@ -4,6 +4,7 @@ purpose: Keeps the collected iterations and findings in one append-only file in 
 scope:
 - Appends one line per iteration and reads all lines back in order.
 - Marks findings as addressed and purges addressed findings while the iterations stay.
+- Stores clusters, their assignments of findings, status and threshold, and the tally of purged findings by kind.
 - Formats the time of a record.
 out_of_scope:
 - description: Deciding which findings are valid.
@@ -11,7 +12,7 @@ out_of_scope:
 must_not:
 - Write to any repository.
 - Send findings anywhere.
-- Rewrite the file for any reason other than purging addressed findings.
+- Rewrite the file for any reason other than purging.
 files:
 - src/store.rs
 depends_on:
@@ -21,3 +22,5 @@ requirements:
 - REQ-0002
 - REQ-0011
 - REQ-0012
+- REQ-0021
+- REQ-0024

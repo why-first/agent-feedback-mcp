@@ -1,4 +1,4 @@
-//! The commands that evaluate the collected findings: summary, findings and check.
+//! The commands that evaluate the collected findings: summary, findings, clusters, kinds and check.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -8,7 +8,7 @@ use anyhow::{Context, Result, anyhow, bail};
 
 use crate::config::Config;
 use crate::identity;
-use crate::store::{Dataset, Finding, Iteration};
+use crate::store::{CLUSTER_STATUSES, Cluster, Dataset, Finding, Iteration, WATCHING};
 use crate::tools::{CONSEQUENCES, Server};
 
 /// The command line is a client of the server named `cli`; it stores what the tool stores.
@@ -33,6 +33,8 @@ pub struct Filter {
     pub status: Status,
     pub kind: Option<String>,
     pub place: Option<String>,
+    /// A cluster id, or `none` for the findings without a cluster.
+    pub cluster: Option<String>,
     /// A day, `2026-11-29`: only iterations from that day on.
     pub since: Option<String>,
 }
@@ -79,16 +81,24 @@ fn day(value: &str) -> Result<String> {
 }
 
 impl Filter {
-    /// The options of `findings`: `--repo`, `--since`, `--status`, `--kind` and `--where`.
+    /// The options of `findings`: `--repo`, `--since`, `--status`, `--kind`, `--where` and `--cluster`.
     pub fn parse(args: &[String]) -> Result<Filter> {
         let mut filter = Filter::for_summary(&[])?;
-        let allowed = ["--repo", "--since", "--status", "--kind", "--where"];
+        let allowed = [
+            "--repo",
+            "--since",
+            "--status",
+            "--kind",
+            "--where",
+            "--cluster",
+        ];
         for (flag, value) in options(args, &allowed)? {
             match flag.as_str() {
                 "--repo" => filter.repo = Some(repository(&value)),
                 "--since" => filter.since = Some(day(&value)?),
                 "--kind" => filter.kind = Some(value),
                 "--where" => filter.place = Some(value),
+                "--cluster" => filter.cluster = Some(value),
                 _ => {
                     filter.status = match value.as_str() {
                         "open" => Status::Open,
@@ -109,6 +119,7 @@ impl Filter {
             status: Status::Open,
             kind: None,
             place: None,
+            cluster: None,
             since: None,
         };
         for (flag, value) in options(args, &["--repo", "--since"])? {
@@ -117,6 +128,15 @@ impl Filter {
             } else {
                 filter.since = Some(day(&value)?);
             }
+        }
+        Ok(filter)
+    }
+
+    /// The only option of `kinds`: `--repo`.
+    pub fn for_repo(args: &[String]) -> Result<Filter> {
+        let mut filter = Filter::for_summary(&[])?;
+        for (_, value) in options(args, &["--repo"])? {
+            filter.repo = Some(repository(&value));
         }
         Ok(filter)
     }
@@ -139,6 +159,9 @@ impl Filter {
         };
         status
             && self.kind.as_ref().is_none_or(|kind| &finding.kind == kind)
+            && self.cluster.as_ref().is_none_or(|cluster| {
+                finding.cluster.as_deref().unwrap_or("none") == cluster.as_str()
+            })
             && self
                 .place
                 .as_ref()
@@ -181,6 +204,7 @@ pub fn summary(dataset: &Dataset, filter: &Filter) -> String {
         open.len(),
         all.len() - open.len()
     );
+    out.push_str(&watched_line(&standings(dataset, filter)));
     if !open.is_empty() {
         out.push_str(&open_findings(&open));
     }
@@ -248,6 +272,246 @@ fn open_findings(open: &[&Finding]) -> String {
     out
 }
 
+/// A cluster with what stands behind it in the iterations a filter takes.
+struct Standing<'a> {
+    cluster: &'a Cluster,
+    count: usize,
+    worst: usize,
+    blocked: bool,
+    repos: Vec<&'a str>,
+}
+
+impl Standing<'_> {
+    fn due(&self) -> bool {
+        self.cluster.status == WATCHING && (self.count >= self.cluster.threshold || self.blocked)
+    }
+}
+
+fn standings<'a>(dataset: &'a Dataset, filter: &Filter) -> Vec<Standing<'a>> {
+    dataset
+        .clusters
+        .iter()
+        .map(|cluster| {
+            let mut standing = Standing {
+                cluster,
+                count: 0,
+                worst: 0,
+                blocked: false,
+                repos: Vec::new(),
+            };
+            for iteration in dataset
+                .iterations
+                .iter()
+                .filter(|i| filter.takes_iteration(i))
+            {
+                let members: Vec<&Finding> = iteration
+                    .findings
+                    .iter()
+                    .filter(|f| f.cluster.as_deref() == Some(cluster.id.as_str()))
+                    .collect();
+                if members.is_empty() {
+                    continue;
+                }
+                standing.count += 1;
+                if !standing.repos.contains(&iteration.repo.as_str()) {
+                    standing.repos.push(&iteration.repo);
+                }
+                for finding in members {
+                    standing.worst = standing.worst.max(severity(&finding.consequence));
+                    standing.blocked |=
+                        !finding.addressed && finding.consequence == CONSEQUENCES[3];
+                }
+            }
+            standing
+        })
+        .filter(|s| filter.repo.is_none() || s.count > 0)
+        .collect()
+}
+
+fn watched_line(standings: &[Standing]) -> String {
+    let watched: Vec<&Standing> = standings
+        .iter()
+        .filter(|s| s.cluster.status == WATCHING)
+        .collect();
+    if watched.is_empty() {
+        return String::new();
+    }
+    let due = watched.iter().filter(|s| s.due()).count();
+    let mut line = format!("clusters: {} watched, {due} due", watched.len());
+    if let Some(closest) = watched
+        .iter()
+        .filter(|s| !s.due())
+        .max_by_key(|s| s.count * 1000 / s.cluster.threshold)
+    {
+        let _ = write!(
+            line,
+            "; closest to due: {}/{}",
+            closest.count, closest.cluster.threshold
+        );
+    }
+    line.push('\n');
+    line
+}
+
+/// The options of `clusters`: `--repo` and `--status`, one of the statuses or `all` (default: watching).
+pub fn cluster_filter(args: &[String]) -> Result<(Filter, Option<String>)> {
+    let mut filter = Filter::for_summary(&[])?;
+    let mut status = Some(WATCHING.to_string());
+    for (flag, value) in options(args, &["--repo", "--status"])? {
+        if flag == "--repo" {
+            filter.repo = Some(repository(&value));
+        } else if value == "all" {
+            status = None;
+        } else if CLUSTER_STATUSES.contains(&value.as_str()) {
+            status = Some(value);
+        } else {
+            bail!("--status takes {} or all", CLUSTER_STATUSES.join(", "));
+        }
+    }
+    Ok((filter, status))
+}
+
+/// The clusters, the ones that are due first, with their count against the threshold.
+#[must_use]
+pub fn clusters(dataset: &Dataset, filter: &Filter, status: Option<&str>) -> String {
+    let mut standings: Vec<Standing> = standings(dataset, filter)
+        .into_iter()
+        .filter(|s| status.is_none_or(|status| s.cluster.status == status))
+        .collect();
+    if standings.is_empty() {
+        return "no clusters\n".to_string();
+    }
+    standings
+        .sort_by(|a, b| (b.due(), b.count, &a.cluster.id).cmp(&(a.due(), a.count, &b.cluster.id)));
+    let mut out = String::new();
+    for s in &standings {
+        let _ = write!(
+            out,
+            "{} | {} | {}/{} iterations | worst: {} | {}\n  title: {}\n  repos: {}\n  about: {}\n",
+            s.cluster.id,
+            s.cluster.status,
+            s.count,
+            s.cluster.threshold,
+            CONSEQUENCES[s.worst],
+            if s.due() { "due" } else { "not due" },
+            s.cluster.title,
+            s.repos.join(", "),
+            s.cluster.description
+        );
+    }
+    out
+}
+
+/// The kinds by how often agents chose them, purged findings included, so unused and overused kinds show.
+#[must_use]
+pub fn kinds(dataset: &Dataset, config: &Config, filter: &Filter) -> String {
+    let iterations: Vec<&Iteration> = dataset
+        .iterations
+        .iter()
+        .filter(|i| filter.takes_iteration(i))
+        .collect();
+    if iterations.is_empty() {
+        return "no feedback collected yet\n".to_string();
+    }
+    let mut used: BTreeMap<&str, (usize, &str)> = BTreeMap::new();
+    for iteration in &iterations {
+        for finding in &iteration.findings {
+            let entry = used.entry(&finding.kind).or_default();
+            entry.0 += 1;
+            entry.1 = entry.1.max(iteration.ts.get(..10).unwrap_or(&iteration.ts));
+        }
+    }
+    for tally in dataset.tally.iter().filter(|t| {
+        filter
+            .repo
+            .as_ref()
+            .is_none_or(|repo| identity::matches(&t.repo, repo))
+    }) {
+        let entry = used.entry(&tally.kind).or_default();
+        entry.0 += tally.count;
+        entry.1 = entry.1.max(tally.last.get(..10).unwrap_or(&tally.last));
+    }
+    for kind in &config.kinds {
+        used.entry(&kind.id).or_default();
+    }
+    let total: usize = used.values().map(|(count, _)| count).sum();
+    let mut rows: Vec<(&str, (usize, &str))> = used.into_iter().collect();
+    rows.sort_by(|a, b| b.1.0.cmp(&a.1.0).then(a.0.cmp(b.0)));
+    let mut out = format!(
+        "iterations: {}, findings: {total} (purged ones included)\nkind | findings | share | last used\n",
+        iterations.len()
+    );
+    for (kind, (count, last)) in rows {
+        let configured = config.kinds.iter().any(|k| k.id == kind);
+        let _ = writeln!(
+            out,
+            "  {kind} | {count} | {}% | {}{}",
+            (count * 100).checked_div(total).unwrap_or_default(),
+            if count == 0 { "never" } else { last },
+            if configured { "" } else { " (not configured)" }
+        );
+    }
+    out
+}
+
+/// The arguments of `cluster new`: a title, `--about TEXT` and an optional `--threshold N`.
+pub fn cluster_new_arguments(args: &[String]) -> Result<(String, String, Option<usize>)> {
+    let (title, rest) = split_first(args, "a title")?;
+    let mut about = None;
+    let mut threshold = None;
+    for (flag, value) in options(rest, &["--about", "--threshold"])? {
+        if flag == "--about" {
+            about = Some(value);
+        } else {
+            threshold = Some(number(&value)?);
+        }
+    }
+    let about = about.ok_or_else(|| anyhow!("--about needs the description of the cause"))?;
+    Ok((title, about, threshold))
+}
+
+/// The arguments of `cluster set`: a cluster id, `--status S` and `--threshold N`.
+pub fn cluster_set_arguments(args: &[String]) -> Result<(String, Option<String>, Option<usize>)> {
+    let (id, rest) = split_first(args, "a cluster id")?;
+    let mut status = None;
+    let mut threshold = None;
+    for (flag, value) in options(rest, &["--status", "--threshold"])? {
+        if flag == "--status" {
+            status = Some(value);
+        } else {
+            threshold = Some(number(&value)?);
+        }
+    }
+    if status.is_none() && threshold.is_none() {
+        bail!("give --status or --threshold");
+    }
+    Ok((id, status, threshold))
+}
+
+/// The arguments of `assign`: a cluster id and at least one finding id.
+pub fn assign_arguments(args: &[String]) -> Result<(String, Vec<String>)> {
+    let (cluster, ids) = split_first(args, "a cluster id")?;
+    if ids.is_empty() || ids.iter().any(|id| id.starts_with("--")) {
+        bail!("give at least one finding id after the cluster id");
+    }
+    Ok((cluster, ids.to_vec()))
+}
+
+fn split_first<'a>(args: &'a [String], what: &str) -> Result<(String, &'a [String])> {
+    match args.split_first() {
+        Some((first, rest)) if !first.starts_with("--") && !first.trim().is_empty() => {
+            Ok((first.clone(), rest))
+        }
+        _ => bail!("give {what} first"),
+    }
+}
+
+fn number(value: &str) -> Result<usize> {
+    value
+        .parse()
+        .map_err(|_| anyhow!("--threshold takes a whole number"))
+}
+
 /// The arguments of `address`: finding ids and an optional `--note TEXT`.
 pub fn address_arguments(args: &[String]) -> Result<(Vec<String>, Option<String>)> {
     let mut ids = Vec::new();
@@ -305,6 +569,9 @@ pub fn findings(dataset: &Dataset, filter: &Filter) -> String {
             );
             if !finding.note.is_empty() {
                 let _ = writeln!(out, "  note: {}", finding.note);
+            }
+            if let Some(cluster) = &finding.cluster {
+                let _ = writeln!(out, "  cluster: {cluster}");
             }
         }
     }

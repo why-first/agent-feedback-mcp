@@ -5,12 +5,14 @@ scope:
 - Dispatches the subcommands and reports failures with an exit code.
 - Prints the summary, the list of findings, the repositories with open findings and the configuration check.
 - Stores a submission read from standard input and prints the instructions for clients without MCP.
+- Lists clusters with count and due state, assigns findings to them and sets their status and threshold.
+- Lists how often each kind was chosen.
 - Marks findings as addressed and purges them on request.
 out_of_scope:
 - description: Collecting findings from agents.
   owner: COMP-0003
 must_not:
-- Delete anything but addressed findings.
+- Delete anything but addressed findings and clusters that are no longer watched.
 files:
 - src/main.rs
 - src/lib.rs
@@ -27,3 +29,6 @@ requirements:
 - REQ-0018
 - REQ-0019
 - REQ-0020
+- REQ-0022
+- REQ-0023
+- REQ-0024

@@ -102,7 +102,12 @@ The findings are one JSON Lines file, `~/.agent-feedback-mcp/data/findings.jsonl
 
 ```bash
 agent-feedback-mcp summary [--repo NAME|PATH] [--since DAY]
-agent-feedback-mcp findings [--repo NAME|PATH] [--since DAY] [--status open|addressed|all] [--kind KIND] [--where TEXT]
+agent-feedback-mcp findings [--repo NAME|PATH] [--since DAY] [--status open|addressed|all] [--kind KIND] [--where TEXT] [--cluster ID|none]
+agent-feedback-mcp clusters [--repo NAME|PATH] [--status watching|issue|exception|closed|all]
+agent-feedback-mcp cluster new TITLE --about TEXT [--threshold N]
+agent-feedback-mcp cluster set ID [--status S] [--threshold N]
+agent-feedback-mcp assign CLUSTER ID...
+agent-feedback-mcp kinds [--repo NAME|PATH]
 agent-feedback-mcp repos
 agent-feedback-mcp address ID... [--note TEXT]
 agent-feedback-mcp purge
@@ -112,14 +117,16 @@ agent-feedback-mcp check
 - `summary` shows how many iterations there were and how many were smooth, then ranks the places that caused open findings by count and worst consequence, with their kinds. The top of that list is the first thing to change. It also lists what helped, which should survive a cleanup.
 - `findings` lists the findings with their ids, evidence and proposed change, and the note of an addressed one. It shows open ones unless you ask for others.
 - `--repo` takes `owner/name`, the bare name, or the absolute path of a folder in the repository. `--since DAY` (`2026-11-29`) limits `summary` and `findings` to iterations from that day on, which shows whether a change held.
+- `clusters` lists the clusters, the causes that keep coming back, with the number of distinct iterations behind each against its threshold. A cluster is due when it reaches the threshold (10 by default) or holds an open `blocked` finding. `cluster new` creates a watched cluster, `assign` puts findings into it, which may come from several repositories, and `cluster set` changes its status (`watching`, `issue`, `exception`, `closed`) or threshold. `summary` shows watched clusters in one line.
+- `kinds` shows how often each kind was chosen, with the share and the day of last use, purged findings included. It shows whether `other` is overused and which kinds nobody chooses.
 - `repos` lists the repositories that have open findings, the most affected first.
 - `address` marks findings as addressed after you changed something, with an optional note such as the link to the issue that took them over. They stay visible as a baseline: a new finding for the same place afterwards means the change did not hold.
-- `purge` deletes addressed findings. The iterations stay, so the rate of smooth iterations remains correct. It takes no arguments; with any argument, `--help` included, it shows the usage and deletes nothing.
+- `purge` deletes addressed findings, except those of watched clusters, and clusters that are no longer watched. The iterations stay, so the rate of smooth iterations remains correct, and the kinds of the deleted findings stay counted for `kinds`. It takes no arguments; with any argument, `--help` included, it shows the usage and deletes nothing.
 - `check` validates the configuration and shows what it holds. Run it after you edit `feedback.yaml`.
 
 ## The review skill
 
-[`skills/feedback-review`](skills/feedback-review/SKILL.md) evaluates the findings of one repository in a dialog. It clusters them, and for each cluster you decide: a GitHub issue in that repository, an exception, a dismissal, or collecting more. It also extends the kinds and the exceptions of `feedback.yaml` when the findings call for it. An issue contains only what is in the repository: no paths outside it, no customer names and no secrets, not even the names of environment variables. Copy or link the folder into the skills folder of your agent, for example `~/.claude/skills/`.
+[`skills/feedback-review`](skills/feedback-review/SKILL.md) evaluates the findings of one repository in a dialog. It clusters them, and for each cluster you decide: a GitHub issue in that repository, an exception, a dismissal, or watching it until it recurs often enough to be due. Watched clusters below their threshold are not discussed again. It also extends the kinds and the exceptions of `feedback.yaml` when the findings call for it. An issue contains only what is in the repository: no paths outside it, no customer names and no secrets, not even the names of environment variables. Copy or link the folder into the skills folder of your agent, for example `~/.claude/skills/`.
 
 ## Privacy
 

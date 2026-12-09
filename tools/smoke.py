@@ -176,7 +176,10 @@ def main() -> None:
         assert "findings: 0 open, 1 addressed" in run(binary, env, "summary")
         assert run(binary, env, "purge") == "removed 1 addressed findings\n"
         assert "findings: 0 open, 0 addressed" in run(binary, env, "summary")
-        print("[0] summary, findings, address, purge")
+        assert "  slow-ci | 1 | 100% | " in run(binary, env, "kinds"), "the kind stays counted after the purge"
+        assert run(binary, env, "cluster", "new", "slow ci", "--about", "ci takes long") == "created cluster c1\n"
+        assert "c1 | watching | 0/10 iterations" in run(binary, env, "clusters"), "clusters"
+        print("[0] summary, findings, address, purge, kinds, clusters")
 
         assert (tree_digest(root / "demo"), tree_digest(root / "quiet")) == before, "a checkout was changed"
     print("Smoke test passed: version, MCP session, disabled repository, evaluation commands and read-only checkouts.")

@@ -82,7 +82,7 @@ fn purge_removes_addressed_findings_and_keeps_every_iteration() {
     assert_eq!(dataset.iterations[0].findings[0].id, ids[1]);
     assert!(!dataset.iterations[0].findings[0].addressed);
     let text = fs::read_to_string(fixture.data().join("findings.jsonl")).unwrap();
-    assert!(!text.contains("addressed") && text.lines().count() == 2);
+    assert!(!text.contains("addressed") && text.lines().count() == 3);
     assert!(!fixture.data().join("findings.jsonl.tmp").exists());
     assert_eq!(Fixture::new().store().purge_addressed().unwrap(), 0);
 }
@@ -104,4 +104,108 @@ fn purge_with_an_argument_deletes_nothing() {
         assert_eq!(output.status.code(), Some(code), "{argument}");
         assert_eq!(fs::read_to_string(&file).unwrap(), before, "{argument}");
     }
+}
+
+fn watched_cluster(fixture: &Fixture, ids: &[String]) -> String {
+    let store = fixture.store();
+    let id = store
+        .create_cluster("stale command", "the documented command is gone", None)
+        .unwrap();
+    store.assign(&id, ids).unwrap();
+    id
+}
+
+// @verifies REQ-0021
+#[test]
+fn a_cluster_holds_findings_and_its_status_and_threshold_can_change() {
+    let fixture = Fixture::new();
+    let ids = two_iterations(&fixture);
+    let store = fixture.store();
+    let first = watched_cluster(&fixture, &ids[..1]);
+    let second = store
+        .create_cluster("slow tool", "the tool is slow", Some(3))
+        .unwrap();
+    assert_eq!((first.as_str(), second.as_str()), ("c1", "c2"));
+    store.assign(&second, &ids).unwrap();
+    store
+        .update_cluster(&first, Some("issue"), Some(4))
+        .unwrap();
+    let dataset = store.load().unwrap();
+    let cluster = |id: &str| {
+        dataset
+            .clusters
+            .iter()
+            .find(|c| c.id == id)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(
+        (cluster("c1").status.as_str(), cluster("c1").threshold),
+        ("issue", 4)
+    );
+    assert_eq!(
+        (cluster("c2").status.as_str(), cluster("c2").threshold),
+        ("watching", 3)
+    );
+    let owners: Vec<Option<&str>> = dataset.iterations[0]
+        .findings
+        .iter()
+        .map(|f| f.cluster.as_deref())
+        .collect();
+    assert_eq!(owners, [Some("c2"), Some("c2")]);
+    let default = store.create_cluster("x", "y", None).unwrap();
+    assert_eq!(store.load().unwrap().clusters[2].threshold, 10, "{default}");
+}
+
+// @verifies REQ-0021
+#[test]
+fn clusters_refuse_unknown_ids_bad_statuses_and_empty_values() {
+    let fixture = Fixture::new();
+    let ids = two_iterations(&fixture);
+    let store = fixture.store();
+    let id = watched_cluster(&fixture, &ids[..1]);
+    let message = |result: anyhow::Result<()>| result.unwrap_err().to_string();
+    assert!(message(store.assign("c9", &ids)).contains("unknown cluster id: c9"));
+    assert!(message(store.assign(&id, &["nope.1".to_string()])).contains("unknown finding id"));
+    assert!(message(store.update_cluster(&id, Some("done"), None)).contains("--status takes"));
+    assert!(message(store.update_cluster(&id, None, Some(0))).contains("at least 1"));
+    assert!(store.create_cluster(" ", "about", None).is_err());
+    assert!(store.create_cluster("title", "", Some(5)).is_err());
+}
+
+// @verifies REQ-0012
+#[test]
+fn purge_keeps_the_findings_of_watched_clusters_and_drops_other_clusters() {
+    let fixture = Fixture::new();
+    let ids = two_iterations(&fixture);
+    let store = fixture.store();
+    let watched = watched_cluster(&fixture, &ids[..1]);
+    let closed = store.create_cluster("done", "was fixed", None).unwrap();
+    store.assign(&closed, &ids[1..]).unwrap();
+    store.update_cluster(&closed, Some("closed"), None).unwrap();
+    store.address(&ids, Some("note")).unwrap();
+    assert_eq!(store.purge_addressed().unwrap(), 1);
+    let dataset = store.load().unwrap();
+    assert_eq!(dataset.clusters.len(), 1);
+    let kept = &dataset.iterations[0].findings;
+    assert_eq!(kept.len(), 1);
+    assert!(kept[0].addressed && kept[0].note == "note");
+    assert_eq!(kept[0].cluster.as_deref(), Some(watched.as_str()));
+    assert_eq!(store.purge_addressed().unwrap(), 0);
+    assert_eq!(store.load().unwrap().iterations[0].findings.len(), 1);
+}
+
+// @verifies REQ-0012
+// @verifies REQ-0024
+#[test]
+fn purge_tallies_the_kinds_of_the_deleted_findings() {
+    let fixture = Fixture::new();
+    let ids = two_iterations(&fixture);
+    let store = fixture.store();
+    store.address(&ids, None).unwrap();
+    store.purge_addressed().unwrap();
+    let tally = store.load().unwrap().tally;
+    let count = |kind: &str| tally.iter().find(|t| t.kind == kind).map(|t| t.count);
+    assert_eq!((count("rework"), count("tool-gap")), (Some(1), Some(1)));
+    assert!(tally.iter().all(|t| t.repo == "demo" && t.last.len() == 20));
 }
