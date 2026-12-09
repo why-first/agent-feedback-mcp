@@ -82,16 +82,16 @@ Agent Feedback MCP is one native executable without dependencies for macOS and L
 1. Download the archive for your platform from the [latest release](https://github.com/why-first/agent-feedback-mcp/releases/latest): `agent-feedback-mcp-vX.Y.Z-aarch64-apple-darwin.tar.gz`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu` or `aarch64-unknown-linux-gnu`. Check it against `SHA256SUMS`, unpack it and put `agent-feedback-mcp` where you keep programs, for example `~/.local/bin`.
 
    ```bash
-   tar -xzf agent-feedback-mcp-v0.3.0-aarch64-apple-darwin.tar.gz
-   install -m 755 agent-feedback-mcp-v0.3.0-aarch64-apple-darwin/agent-feedback-mcp ~/.local/bin/
+   tar -xzf agent-feedback-mcp-v*-aarch64-apple-darwin.tar.gz
+   install -m 755 agent-feedback-mcp-v*-aarch64-apple-darwin/agent-feedback-mcp ~/.local/bin/
    ```
 
    The macOS executable is not notarized yet. If macOS blocks it, remove the quarantine mark once: `xattr -d com.apple.quarantine ~/.local/bin/agent-feedback-mcp`.
 
-   With [mise](https://mise.jdx.dev) you can install a release and pin its version instead:
+   With [mise](https://mise.jdx.dev) you can install the latest release instead. `--pin` writes the exact version into your `mise.toml`, and `mise install` restores that version on another machine:
 
    ```bash
-   mise use --global github:why-first/agent-feedback-mcp@0.3.0
+   mise use --global --pin github:why-first/agent-feedback-mcp
    ```
 
    Register the shim `~/.local/share/mise/shims/agent-feedback-mcp` in step 3, so that the registration survives updates.
