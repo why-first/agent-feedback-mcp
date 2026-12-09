@@ -102,12 +102,12 @@ The findings are one JSON Lines file, `~/.agent-feedback-mcp/data/findings.jsonl
 
 ```bash
 agent-feedback-mcp summary [--repo NAME|PATH] [--since DAY]
-agent-feedback-mcp findings [--repo NAME|PATH] [--since DAY] [--status open|addressed|all] [--kind KIND] [--where TEXT] [--cluster ID|none]
-agent-feedback-mcp clusters [--repo NAME|PATH] [--status watching|issue|exception|closed|all]
+agent-feedback-mcp findings [--repo NAME|PATH] [--since DAY] [--status open|addressed|all] [--kind KIND] [--where TEXT] [--cluster ID|none] [--json]
+agent-feedback-mcp clusters [--repo NAME|PATH] [--status watching|issue|exception|closed|all] [--json]
 agent-feedback-mcp cluster new TITLE --about TEXT [--threshold N]
 agent-feedback-mcp cluster set ID [--status S] [--threshold N]
 agent-feedback-mcp assign CLUSTER ID...
-agent-feedback-mcp kinds [--repo NAME|PATH]
+agent-feedback-mcp kinds [--repo NAME|PATH] [--json]
 agent-feedback-mcp import FILE|-
 agent-feedback-mcp repos
 agent-feedback-mcp address ID... [--note TEXT]
@@ -120,6 +120,11 @@ agent-feedback-mcp check
 - `--repo` takes `owner/name`, the bare name, or the absolute path of a folder in the repository. `--since DAY` (`2026-11-29`) limits `summary` and `findings` to iterations from that day on, which shows whether a change held.
 - `clusters` lists the clusters, the causes that keep coming back, with the number of distinct iterations behind each against its threshold. A cluster is due when it reaches the threshold (10 by default) or holds an open `blocked` finding. `cluster new` creates a watched cluster, `assign` puts findings into it, which may come from several repositories, and `cluster set` changes its status (`watching`, `issue`, `exception`, `closed`) or threshold. `summary` shows watched clusters in one line.
 - `kinds` shows how often each kind was chosen, with the share and the day of last use, purged findings included. It shows whether `other` is overused and which kinds nobody chooses.
+- `--json` makes `findings`, `clusters` and `kinds` print one JSON document instead of the text, for scripts and dashboards. The text is for people and skills and may change; the JSON keys are stable, and new keys may be added but none is renamed or removed. `findings` is an array of objects with `id`, `repo`, `ts`, `ref`, `status` (`open` or `addressed`), `kind`, `consequence`, `where`, `evidence`, `change`, `note` (empty if none) and `cluster` (`null` if none). `clusters` is an array with `id`, `status`, `title`, `description`, `threshold`, `iterations`, `worst`, `due` and `repos`. `kinds` is an object with `iterations`, `findings` and `kinds`, whose entries have `kind`, `findings`, `share_percent`, `last_used` (`null` if never chosen) and `configured`. An empty result is `[]`.
+
+  ```bash
+  agent-feedback-mcp findings --status all --json | jq -r '.[] | select(.status == "open") | .where' | sort | uniq -c
+  ```
 - `import` adds the iterations of a findings file, or of standard input for `-`, that are not known yet, and ignores everything else in it. Importing the same file twice adds nothing. See the next section.
 - `repos` lists the repositories that have open findings, the most affected first.
 - `address` marks findings as addressed after you changed something, with an optional note such as the link to the issue that took them over. They stay visible as a baseline: a new finding for the same place afterwards means the change did not hold.

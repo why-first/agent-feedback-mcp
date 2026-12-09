@@ -7,6 +7,7 @@ scope:
 - Stores a submission read from standard input and prints the instructions for clients without MCP.
 - Lists clusters with count and due state, assigns findings to them and sets their status and threshold.
 - Lists how often each kind was chosen.
+- Prints the findings, the clusters and the kinds as a JSON document on request.
 - Imports a findings file given by path or on standard input.
 - Marks findings as addressed and purges them on request.
 out_of_scope:
@@ -34,3 +35,4 @@ requirements:
 - REQ-0023
 - REQ-0024
 - REQ-0026
+- REQ-0027

@@ -99,6 +99,11 @@ def check_kinds_clusters_and_import(binary: Path, env: dict[str, str], root: Pat
     assert "  slow-ci | 1 | 100% | " in run(binary, env, "kinds"), "the kind stays counted after the purge"
     assert run(binary, env, "cluster", "new", "slow ci", "--about", "ci takes long") == "created cluster c1\n"
     assert "c1 | watching | 0/10 iterations" in run(binary, env, "clusters"), "clusters"
+    clusters = as_list(parse_json(run(binary, env, "clusters", "--json")))
+    assert as_object(clusters[0])["id"] == "c1" and as_object(clusters[0])["due"] is False, clusters
+    assert as_list(parse_json(run(binary, env, "findings", "--json"))) == [], "no open finding is left"
+    kinds = as_object(parse_json(run(binary, env, "kinds", "--json")))
+    assert isinstance(kinds["iterations"], int) and "kinds" in kinds, "kinds as JSON"
     collected = home / "data" / "findings.jsonl"
     other = dict(env, AGENT_FEEDBACK_MCP_HOME=str(root / "evaluator"))
     first = "imported 3 iterations, 0 already known, 2 lines ignored\n"

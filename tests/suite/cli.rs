@@ -512,3 +512,133 @@ fn import_takes_one_source_and_reports_its_counts() {
         "imported 2 iterations, 1 already known, 3 lines ignored\n"
     );
 }
+
+fn parsed(text: &str) -> Value {
+    serde_json::from_str(text).unwrap()
+}
+
+// @verifies REQ-0027
+#[test]
+fn findings_are_printed_as_a_json_array_with_the_same_filters() {
+    let fixture = Fixture::new();
+    assert_eq!(
+        parsed(&cli::findings_json(
+            &fixture.store().load().unwrap(),
+            &Filter::parse(&[]).unwrap()
+        )),
+        json!([])
+    );
+    filled(&fixture);
+    let id = fixture.store().load().unwrap().iterations[0].findings[0]
+        .id
+        .clone();
+    let cluster = fixture
+        .store()
+        .create_cluster("docs", "docs are outdated", None)
+        .unwrap();
+    fixture
+        .store()
+        .assign(&cluster, std::slice::from_ref(&id))
+        .unwrap();
+    fixture
+        .store()
+        .address(std::slice::from_ref(&id), Some("issue 7"))
+        .unwrap();
+    let dataset = fixture.store().load().unwrap();
+    let list = |options: &[&str]| {
+        parsed(&cli::findings_json(
+            &dataset,
+            &Filter::parse(&args(options)).unwrap(),
+        ))
+    };
+    let all = list(&["--status", "all"]);
+    assert_eq!(all.as_array().unwrap().len(), 4);
+    let first = &all[0];
+    assert_eq!(first["id"], json!(id));
+    assert_eq!(first["repo"], "example-org/alpha");
+    assert_eq!(first["status"], "addressed");
+    assert_eq!(first["note"], "issue 7");
+    assert_eq!(first["cluster"], json!(cluster));
+    assert_eq!(first["kind"], "stale-context");
+    assert_eq!(first["where"], "AGENTS.md");
+    assert_eq!(first["consequence"], "rework");
+    assert!(first["ts"].as_str().unwrap().ends_with('Z') && first["ref"] == "abc123");
+    assert!(first["evidence"].is_string() && first["change"].is_string());
+    assert!(all[1]["cluster"].is_null() && all[1]["note"] == "" && all[1]["status"] == "open");
+    assert_eq!(list(&["--repo", "beta"]).as_array().unwrap().len(), 1);
+    assert_eq!(list(&["--kind", "nothing"]), json!([]));
+}
+
+// @verifies REQ-0027
+#[test]
+fn clusters_are_printed_as_a_json_array() {
+    let fixture = Fixture::new();
+    filled(&fixture);
+    let ids = open_ids(&fixture);
+    let id = fixture
+        .store()
+        .create_cluster("release", "release fails", None)
+        .unwrap();
+    fixture.store().assign(&id, &ids[3..]).unwrap();
+    let dataset = fixture.store().load().unwrap();
+    let (filter, status) = cli::cluster_filter(&[]).unwrap();
+    let list = parsed(&cli::clusters_json(&dataset, &filter, status.as_deref()));
+    assert_eq!(
+        list,
+        json!([{
+            "id": "c1", "status": "watching", "title": "release", "description": "release fails",
+            "threshold": 10, "iterations": 1, "worst": "blocked", "due": true,
+            "repos": ["example-org/beta"]
+        }])
+    );
+    assert_eq!(
+        parsed(&cli::clusters_json(&dataset, &filter, Some("closed"))),
+        json!([])
+    );
+}
+
+// @verifies REQ-0027
+#[test]
+fn kinds_are_printed_as_a_json_object() {
+    let fixture = Fixture::new();
+    let config = Config::parse("").unwrap();
+    let kinds = |fixture: &Fixture| {
+        parsed(&cli::kinds_json(
+            &fixture.store().load().unwrap(),
+            &config,
+            &Filter::for_repo(&[]).unwrap(),
+        ))
+    };
+    let empty = kinds(&fixture);
+    assert_eq!(
+        (&empty["iterations"], &empty["findings"]),
+        (&json!(0), &json!(0))
+    );
+    assert_eq!(empty["kinds"], json!([]));
+    filled(&fixture);
+    let counts = kinds(&fixture);
+    assert_eq!(
+        (&counts["iterations"], &counts["findings"]),
+        (&json!(4), &json!(4))
+    );
+    let rows = counts["kinds"].as_array().unwrap();
+    let find = |name: &str| rows.iter().find(|r| r["kind"] == name).unwrap();
+    assert_eq!(find("tool-gap")["findings"], 1);
+    assert_eq!(find("tool-gap")["share_percent"], 25);
+    assert!(find("tool-gap")["last_used"].is_string() && find("tool-gap")["configured"] == true);
+    assert!(find("other")["last_used"].is_null() && find("other")["findings"] == 0);
+}
+
+// @verifies REQ-0027
+#[test]
+fn the_json_option_is_taken_out_of_the_arguments_wherever_it_stands() {
+    assert_eq!(
+        cli::json_flag(&args(&["--repo", "a", "--json"])),
+        (args(&["--repo", "a"]), true)
+    );
+    assert_eq!(
+        cli::json_flag(&args(&["--json", "--kind", "x"])),
+        (args(&["--kind", "x"]), true)
+    );
+    assert_eq!(cli::json_flag(&args(&[])), (args(&[]), false));
+}

@@ -1,0 +1,8 @@
+id: DEC-0007
+name: Listings Offer a JSON Document as a Contract
+context: >-
+  Scripts, dashboards and other evaluators want the findings, the clusters and the kinds as data. The text output is made for a person and a skill and may change its layout. The findings file itself must stay the property of the executable, so that its format can change, as DEC-0004 decided.
+decision: >-
+  The listing commands findings, clusters and kinds take the option --json and then print exactly one JSON document in place of the text: an array of objects for findings and clusters, an object with the counts and an array of kinds for kinds. An empty result is an empty array. The names of the keys follow the names of the stored findings (kind, where, consequence, evidence, change) and stay stable: a key may be added, but no key is renamed, removed or changed in meaning without a new decision. A cluster of no findings, an unset note and an unassigned finding are represented by an empty text or null, never by a missing key. The text output stays as it is and is not a contract. The summary and the repository list stay text; the numbers a dashboard needs come from the three listings.
+rationale: >-
+  A document with stable keys lets other tools read the data without learning the findings file or screen-scraping the text, and the executable remains free to change both. One document is enough because the results are small, and a single JSON value is read by every tool. Limiting the contract to three listings keeps what must stay stable small. Printing the stored lines directly was rejected because it would publish the file format.

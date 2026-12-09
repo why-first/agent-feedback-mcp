@@ -5,6 +5,7 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use anyhow::{Context, Result, anyhow, bail};
+use serde_json::{Value, json};
 
 use crate::config::Config;
 use crate::identity;
@@ -374,15 +375,10 @@ pub fn cluster_filter(args: &[String]) -> Result<(Filter, Option<String>)> {
 /// The clusters, the ones that are due first, with their count against the threshold.
 #[must_use]
 pub fn clusters(dataset: &Dataset, filter: &Filter, status: Option<&str>) -> String {
-    let mut standings: Vec<Standing> = standings(dataset, filter)
-        .into_iter()
-        .filter(|s| status.is_none_or(|status| s.cluster.status == status))
-        .collect();
+    let standings = listed_standings(dataset, filter, status);
     if standings.is_empty() {
         return "no clusters\n".to_string();
     }
-    standings
-        .sort_by(|a, b| (b.due(), b.count, &a.cluster.id).cmp(&(a.due(), a.count, &b.cluster.id)));
     let mut out = String::new();
     for s in &standings {
         let _ = write!(
@@ -402,16 +398,69 @@ pub fn clusters(dataset: &Dataset, filter: &Filter, status: Option<&str>) -> Str
     out
 }
 
-/// The kinds by how often agents chose them, purged findings included, so unused and overused kinds show.
+fn listed_standings<'a>(
+    dataset: &'a Dataset,
+    filter: &Filter,
+    status: Option<&str>,
+) -> Vec<Standing<'a>> {
+    let mut standings: Vec<Standing> = standings(dataset, filter)
+        .into_iter()
+        .filter(|s| status.is_none_or(|status| s.cluster.status == status))
+        .collect();
+    standings
+        .sort_by(|a, b| (b.due(), b.count, &a.cluster.id).cmp(&(a.due(), a.count, &b.cluster.id)));
+    standings
+}
+
+/// The clusters as a JSON array, the ones that are due first.
 #[must_use]
-pub fn kinds(dataset: &Dataset, config: &Config, filter: &Filter) -> String {
+pub fn clusters_json(dataset: &Dataset, filter: &Filter, status: Option<&str>) -> String {
+    let items: Vec<Value> = listed_standings(dataset, filter, status)
+        .iter()
+        .map(|s| {
+            json!({
+                "id": s.cluster.id,
+                "status": s.cluster.status,
+                "title": s.cluster.title,
+                "description": s.cluster.description,
+                "threshold": s.cluster.threshold,
+                "iterations": s.count,
+                "worst": CONSEQUENCES[s.worst],
+                "due": s.due(),
+                "repos": s.repos,
+            })
+        })
+        .collect();
+    document(&Value::Array(items))
+}
+
+struct KindCounts {
+    iterations: usize,
+    total: usize,
+    rows: Vec<KindRow>,
+}
+
+struct KindRow {
+    kind: String,
+    count: usize,
+    last: String,
+    configured: bool,
+}
+
+impl KindRow {
+    fn share(&self, total: usize) -> usize {
+        (self.count * 100).checked_div(total).unwrap_or_default()
+    }
+}
+
+fn kind_counts(dataset: &Dataset, config: &Config, filter: &Filter) -> Option<KindCounts> {
     let iterations: Vec<&Iteration> = dataset
         .iterations
         .iter()
         .filter(|i| filter.takes_iteration(i))
         .collect();
     if iterations.is_empty() {
-        return "no feedback collected yet\n".to_string();
+        return None;
     }
     let mut used: BTreeMap<&str, (usize, &str)> = BTreeMap::new();
     for iteration in &iterations {
@@ -434,24 +483,70 @@ pub fn kinds(dataset: &Dataset, config: &Config, filter: &Filter) -> String {
     for kind in &config.kinds {
         used.entry(&kind.id).or_default();
     }
-    let total: usize = used.values().map(|(count, _)| count).sum();
-    let mut rows: Vec<(&str, (usize, &str))> = used.into_iter().collect();
-    rows.sort_by(|a, b| b.1.0.cmp(&a.1.0).then(a.0.cmp(b.0)));
+    let mut rows: Vec<KindRow> = used
+        .into_iter()
+        .map(|(kind, (count, last))| KindRow {
+            kind: kind.to_string(),
+            count,
+            last: last.to_string(),
+            configured: config.kinds.iter().any(|k| k.id == kind),
+        })
+        .collect();
+    rows.sort_by(|a, b| b.count.cmp(&a.count).then(a.kind.cmp(&b.kind)));
+    Some(KindCounts {
+        iterations: iterations.len(),
+        total: rows.iter().map(|r| r.count).sum(),
+        rows,
+    })
+}
+
+/// The kinds by how often agents chose them, purged findings included, so unused and overused kinds show.
+#[must_use]
+pub fn kinds(dataset: &Dataset, config: &Config, filter: &Filter) -> String {
+    let Some(counts) = kind_counts(dataset, config, filter) else {
+        return "no feedback collected yet\n".to_string();
+    };
     let mut out = format!(
-        "iterations: {}, findings: {total} (purged ones included)\nkind | findings | share | last used\n",
-        iterations.len()
+        "iterations: {}, findings: {} (purged ones included)\nkind | findings | share | last used\n",
+        counts.iterations, counts.total
     );
-    for (kind, (count, last)) in rows {
-        let configured = config.kinds.iter().any(|k| k.id == kind);
+    for row in &counts.rows {
         let _ = writeln!(
             out,
-            "  {kind} | {count} | {}% | {}{}",
-            (count * 100).checked_div(total).unwrap_or_default(),
-            if count == 0 { "never" } else { last },
-            if configured { "" } else { " (not configured)" }
+            "  {} | {} | {}% | {}{}",
+            row.kind,
+            row.count,
+            row.share(counts.total),
+            if row.count == 0 { "never" } else { &row.last },
+            if row.configured {
+                ""
+            } else {
+                " (not configured)"
+            }
         );
     }
     out
+}
+
+/// The kinds as a JSON object with the number of iterations and findings, `last_used` is null for a kind never chosen.
+#[must_use]
+pub fn kinds_json(dataset: &Dataset, config: &Config, filter: &Filter) -> String {
+    let counts = kind_counts(dataset, config, filter);
+    let (iterations, total) = counts.as_ref().map_or((0, 0), |c| (c.iterations, c.total));
+    let rows: Vec<Value> = counts
+        .iter()
+        .flat_map(|c| &c.rows)
+        .map(|row| {
+            json!({
+                "kind": row.kind,
+                "findings": row.count,
+                "share_percent": row.share(total),
+                "last_used": if row.count == 0 { Value::Null } else { json!(row.last) },
+                "configured": row.configured,
+            })
+        })
+        .collect();
+    document(&json!({"iterations": iterations, "findings": total, "kinds": rows}))
 }
 
 /// The arguments of `cluster new`: a title, `--about TEXT` and an optional `--threshold N`.
@@ -552,44 +647,46 @@ pub fn address_arguments(args: &[String]) -> Result<(Vec<String>, Option<String>
     Ok((ids, note))
 }
 
+fn selected<'a>(
+    dataset: &'a Dataset,
+    filter: &'a Filter,
+) -> impl Iterator<Item = (&'a Iteration, &'a Finding)> {
+    dataset
+        .iterations
+        .iter()
+        .filter(|i| filter.takes_iteration(i))
+        .flat_map(|i| i.findings.iter().map(move |f| (i, f)))
+        .filter(|(_, f)| filter.takes_finding(f))
+}
+
 /// The findings that match the filter, one block each.
 #[must_use]
 pub fn findings(dataset: &Dataset, filter: &Filter) -> String {
     let mut out = String::new();
-    for iteration in dataset
-        .iterations
-        .iter()
-        .filter(|i| filter.takes_iteration(i))
-    {
-        for finding in iteration
-            .findings
-            .iter()
-            .filter(|f| filter.takes_finding(f))
-        {
-            let _ = write!(
-                out,
-                "{} | {} | {} | {} | {}\n  kind: {} | consequence: {} | where: {}\n  evidence: {}\n  change: {}\n",
-                finding.id,
-                iteration.repo,
-                iteration.ts.get(..10).unwrap_or(&iteration.ts),
-                iteration.reference,
-                if finding.addressed {
-                    "addressed"
-                } else {
-                    "open"
-                },
-                finding.kind,
-                finding.consequence,
-                finding.place,
-                finding.evidence,
-                finding.change
-            );
-            if !finding.note.is_empty() {
-                let _ = writeln!(out, "  note: {}", finding.note);
-            }
-            if let Some(cluster) = &finding.cluster {
-                let _ = writeln!(out, "  cluster: {cluster}");
-            }
+    for (iteration, finding) in selected(dataset, filter) {
+        let _ = write!(
+            out,
+            "{} | {} | {} | {} | {}\n  kind: {} | consequence: {} | where: {}\n  evidence: {}\n  change: {}\n",
+            finding.id,
+            iteration.repo,
+            iteration.ts.get(..10).unwrap_or(&iteration.ts),
+            iteration.reference,
+            if finding.addressed {
+                "addressed"
+            } else {
+                "open"
+            },
+            finding.kind,
+            finding.consequence,
+            finding.place,
+            finding.evidence,
+            finding.change
+        );
+        if !finding.note.is_empty() {
+            let _ = writeln!(out, "  note: {}", finding.note);
+        }
+        if let Some(cluster) = &finding.cluster {
+            let _ = writeln!(out, "  cluster: {cluster}");
         }
     }
     if out.is_empty() {
@@ -597,6 +694,45 @@ pub fn findings(dataset: &Dataset, filter: &Filter) -> String {
     } else {
         out
     }
+}
+
+/// The findings that match the filter as a JSON array, one object each.
+#[must_use]
+pub fn findings_json(dataset: &Dataset, filter: &Filter) -> String {
+    let items: Vec<Value> = selected(dataset, filter)
+        .map(|(iteration, finding)| {
+            json!({
+                "id": finding.id,
+                "repo": iteration.repo,
+                "ts": iteration.ts,
+                "ref": iteration.reference,
+                "status": if finding.addressed { "addressed" } else { "open" },
+                "kind": finding.kind,
+                "consequence": finding.consequence,
+                "where": finding.place,
+                "evidence": finding.evidence,
+                "change": finding.change,
+                "note": finding.note,
+                "cluster": finding.cluster,
+            })
+        })
+        .collect();
+    document(&Value::Array(items))
+}
+
+fn document(value: &Value) -> String {
+    format!(
+        "{}\n",
+        serde_json::to_string_pretty(value).unwrap_or_default()
+    )
+}
+
+/// `--json` anywhere in the arguments of a listing, and the other arguments.
+#[must_use]
+pub fn json_flag(args: &[String]) -> (Vec<String>, bool) {
+    let rest: Vec<String> = args.iter().filter(|a| *a != "--json").cloned().collect();
+    let json = rest.len() != args.len();
+    (rest, json)
 }
 
 /// The repositories with open findings, the most affected first.

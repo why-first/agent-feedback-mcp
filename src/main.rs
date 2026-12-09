@@ -20,9 +20,9 @@ Usage:
       Print the instructions and the description of submit, with the configured kinds and exceptions
   agent-feedback-mcp summary [--repo NAME|PATH] [--since DAY]
       Count iterations and open findings by place, kind and consequence
-  agent-feedback-mcp findings [--repo NAME|PATH] [--since DAY] [--status open|addressed|all] [--kind KIND] [--where TEXT] [--cluster ID|none]
+  agent-feedback-mcp findings [--repo NAME|PATH] [--since DAY] [--status open|addressed|all] [--kind KIND] [--where TEXT] [--cluster ID|none] [--json]
       List findings with their ids (default: open ones)
-  agent-feedback-mcp clusters [--repo NAME|PATH] [--status watching|issue|exception|closed|all]
+  agent-feedback-mcp clusters [--repo NAME|PATH] [--status watching|issue|exception|closed|all] [--json]
       List the clusters of recurring causes with their count against the threshold (default: watching ones)
   agent-feedback-mcp cluster new TITLE --about TEXT [--threshold N]
       Create a watched cluster and print its id; the threshold is the number of iterations at which it is due (10)
@@ -30,8 +30,9 @@ Usage:
       Change the status or the threshold of a cluster
   agent-feedback-mcp assign CLUSTER ID...
       Assign findings to a cluster
-  agent-feedback-mcp kinds [--repo NAME|PATH]
+  agent-feedback-mcp kinds [--repo NAME|PATH] [--json]
       Count how often each kind was chosen, purged findings included
+      With --json, findings, clusters and kinds print one JSON document instead of text
   agent-feedback-mcp import FILE|-
       Add the iterations of a findings file, or of standard input, that are not known yet
   agent-feedback-mcp repos
@@ -74,24 +75,40 @@ fn main() -> ExitCode {
             Filter::for_summary(rest).and_then(|f| Ok(cli::summary(&Store::new().load()?, &f)))
         }
         Some("findings") => {
-            Filter::parse(rest).and_then(|f| Ok(cli::findings(&Store::new().load()?, &f)))
+            let (rest, json) = cli::json_flag(rest);
+            Filter::parse(&rest).and_then(|f| {
+                let dataset = Store::new().load()?;
+                Ok(if json {
+                    cli::findings_json(&dataset, &f)
+                } else {
+                    cli::findings(&dataset, &f)
+                })
+            })
         }
-        Some("clusters") => cli::cluster_filter(rest).and_then(|(filter, status)| {
-            Ok(cli::clusters(
-                &Store::new().load()?,
-                &filter,
-                status.as_deref(),
-            ))
-        }),
+        Some("clusters") => {
+            let (rest, json) = cli::json_flag(rest);
+            cli::cluster_filter(&rest).and_then(|(filter, status)| {
+                let dataset = Store::new().load()?;
+                Ok(if json {
+                    cli::clusters_json(&dataset, &filter, status.as_deref())
+                } else {
+                    cli::clusters(&dataset, &filter, status.as_deref())
+                })
+            })
+        }
         Some("cluster") => cluster(rest),
         Some("assign") => assign(rest),
-        Some("kinds") => Filter::for_repo(rest).and_then(|f| {
-            Ok(cli::kinds(
-                &Store::new().load()?,
-                &Config::load_default()?,
-                &f,
-            ))
-        }),
+        Some("kinds") => {
+            let (rest, json) = cli::json_flag(rest);
+            Filter::for_repo(&rest).and_then(|f| {
+                let (dataset, config) = (Store::new().load()?, Config::load_default()?);
+                Ok(if json {
+                    cli::kinds_json(&dataset, &config, &f)
+                } else {
+                    cli::kinds(&dataset, &config, &f)
+                })
+            })
+        }
         Some("repos") => Store::new().load().map(|d| cli::repos(&d)),
         Some("address") => address(rest),
         Some("import") => import(rest),

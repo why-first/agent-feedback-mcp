@@ -1,0 +1,8 @@
+id: REQ-0027
+name: Listings Print JSON on Request
+area: evaluation
+description: >-
+  With the option --json the commands findings, clusters and kinds print one JSON document instead of the text and take the same other options. Findings are an array of objects with id, repo, ts, ref, status, kind, consequence, where, evidence, change, note and cluster; clusters are an array of objects with id, status, title, description, threshold, iterations, worst, due and repos; kinds are an object with iterations, findings and an array of kinds with kind, findings, share_percent, last_used (null for a kind never chosen) and configured. An empty result is an empty array.
+rationale: Other tools read the data through a stable document instead of the text for people or the findings file.
+decisions:
+- DEC-0007
