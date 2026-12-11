@@ -1,5 +1,7 @@
 # Agent Feedback MCP
 
+[![audit](https://github.com/why-first/agent-feedback-mcp/actions/workflows/dependency-audit.yml/badge.svg?branch=main)](https://github.com/why-first/agent-feedback-mcp/actions/workflows/dependency-audit.yml)
+
 **This server lets coding agents report friction after each iteration.**
 
 Agent Feedback MCP collects structured feedback from coding agents about their work in a repository: what cost effort, where the cause sits and what to change. Evaluated over many iterations, the findings show which documents, rules, tools and gates cost the most tokens and time.
