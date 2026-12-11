@@ -1,0 +1,8 @@
+id: REQ-0029
+name: Handled Clusters Show Whether the Cause Came Back
+area: evaluation
+description: >-
+  For every cluster that is no longer watched, the clusters command prints the recurrence in the iterations of the repositories where its findings were seen: returned when an iteration after the cluster was last changed has a finding of the cluster, held when none has and at least three times the number of iterations per hit before the change have passed, and calm otherwise, with the counts before and after and the number needed to hold, and the JSON listing carries state, since, before_iterations, before_hits, after_iterations, after_hits and needed in the key recurrence, which is null for a watched cluster.
+rationale: The review can tell a recurrence from a new cause and a change that held from one that is still unproven, without a verdict that the data cannot support.
+decisions:
+- DEC-0009

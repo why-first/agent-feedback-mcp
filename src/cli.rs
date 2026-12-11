@@ -329,6 +329,99 @@ fn standings<'a>(dataset: &'a Dataset, filter: &Filter) -> Vec<Standing<'a>> {
         .collect()
 }
 
+/// Whether the cause of a handled cluster came back after the cluster was last changed, counted in the iterations of
+/// the repositories where it was seen: the cause is `returned` at the first new finding, `held` once as many
+/// iterations passed without it as its former rate predicts for a change that worked (three times the iterations per
+/// hit), and `calm` before that.
+struct Recurrence {
+    since: String,
+    before: (usize, usize),
+    after: (usize, usize),
+    needed: usize,
+}
+
+impl Recurrence {
+    fn of(dataset: &Dataset, cluster: &Cluster) -> Option<Recurrence> {
+        if cluster.status == WATCHING || cluster.updated.is_empty() {
+            return None;
+        }
+        let hits = |iteration: &Iteration| {
+            iteration
+                .findings
+                .iter()
+                .any(|f| f.cluster.as_deref() == Some(cluster.id.as_str()))
+        };
+        let repos: Vec<&str> = dataset
+            .iterations
+            .iter()
+            .filter(|i| hits(i))
+            .map(|i| i.repo.as_str())
+            .collect();
+        if repos.is_empty() {
+            return None;
+        }
+        let (mut before, mut after) = ((0, 0), (0, 0));
+        for iteration in dataset
+            .iterations
+            .iter()
+            .filter(|i| repos.contains(&i.repo.as_str()))
+        {
+            let side = if iteration.ts <= cluster.updated {
+                &mut before
+            } else {
+                &mut after
+            };
+            side.0 += 1;
+            side.1 += usize::from(hits(iteration));
+        }
+        Some(Recurrence {
+            since: cluster.updated.clone(),
+            before,
+            after,
+            needed: (3 * before.0).checked_div(before.1).map_or(0, |n| n.max(1)),
+        })
+    }
+
+    fn state(&self) -> &'static str {
+        if self.after.1 > 0 {
+            "returned"
+        } else if self.after.0 >= self.needed {
+            "held"
+        } else {
+            "calm"
+        }
+    }
+
+    fn line(&self) -> String {
+        let needs = if self.state() == "calm" {
+            format!(", needs {} to hold", self.needed)
+        } else {
+            String::new()
+        };
+        format!(
+            "{}: {} of {} iterations since {}{needs} (before: {} of {})",
+            self.state(),
+            self.after.1,
+            self.after.0,
+            &self.since[..self.since.len().min(10)],
+            self.before.1,
+            self.before.0
+        )
+    }
+
+    fn json(&self) -> Value {
+        json!({
+            "state": self.state(),
+            "since": self.since,
+            "before_iterations": self.before.0,
+            "before_hits": self.before.1,
+            "after_iterations": self.after.0,
+            "after_hits": self.after.1,
+            "needed": self.needed,
+        })
+    }
+}
+
 fn watched_line(standings: &[Standing]) -> String {
     let watched: Vec<&Standing> = standings
         .iter()
@@ -394,6 +487,9 @@ pub fn clusters(dataset: &Dataset, filter: &Filter, status: Option<&str>) -> Str
             s.repos.join(", "),
             s.cluster.description
         );
+        if let Some(recurrence) = Recurrence::of(dataset, s.cluster) {
+            let _ = writeln!(out, "  recurrence: {}", recurrence.line());
+        }
     }
     out
 }
@@ -428,6 +524,7 @@ pub fn clusters_json(dataset: &Dataset, filter: &Filter, status: Option<&str>) -
                 "worst": CONSEQUENCES[s.worst],
                 "due": s.due(),
                 "repos": s.repos,
+                "recurrence": Recurrence::of(dataset, s.cluster).map(|r| r.json()),
             })
         })
         .collect();

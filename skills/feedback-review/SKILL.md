@@ -25,14 +25,14 @@ You are the one who knows what to do. For every cluster you reach a conclusion a
    - Without any: run `agent-feedback-mcp repos`, show the list, let the user pick one (name it by the `owner/name` shown), and continue with that repository only. If the list is empty, say there is nothing to review and stop.
    - Issues need a GitHub repository. If the repository's name has no `owner/`, it has no remote: review and dismiss are possible, issues are not; say so.
 3. **Overview.** Show `summary --repo REPO` in two or three lines: iterations, smooth rate, the top places and the `clusters:` line (watched, due, closest to due). Do not discuss watched clusters that are not due; name them only when the user asks (`clusters`). Note the `helped (keep as is)` list; no change may remove what is listed there.
-4. **Match, then cluster.** Run `clusters` (without `--repo`, so a cluster seen in another repository is matched too), `findings --repo REPO --cluster none`, and `findings --cluster none` to see whether the same cause shows up elsewhere.
-   - First assign every unassigned finding that belongs to a watched cluster (`assign CLUSTER ID...`), judging by cause, not by spelling. Report it in one line ("3 findings assigned to ...") and take back what the user corrects.
+4. **Match, then cluster.** Run `clusters --status all` (without `--repo`, so a cluster seen in another repository is matched too, and handled clusters as well), `findings --repo REPO --cluster none`, and `findings --cluster none` to see whether the same cause shows up elsewhere.
+   - First assign every unassigned finding that belongs to a known cluster, handled ones included (`assign CLUSTER ID...`), judging by cause, not by spelling. A finding assigned to a cluster whose status is `issue`, `exception` or `closed` is how its `recurrence:` line turns to `returned`. Report it in one line ("3 findings assigned to ...") and take back what the user corrects.
    - Group the rest by cause, the same place is written in different ways, and rank the groups by count, then by worst consequence (`blocked` > `rework` > `extra-steps` > `noticed`).
    - Present, one at a time, the clusters that are **due** (`due` in the list) and the new groups, most costly first: what happens, how often, in which repositories, the worst consequence, the evidence in your own words, the changes the agents proposed merged into one, then your recommendation (step 5).
 5. **Decide per cluster, then recommend one.** Choose by these rules and say which one applied:
    - A cause that shows in two or more repositories, or whose file or rule sits in something they share, goes to the owner of that shared thing, not to the repositories that observed it.
    - A `blocked` finding is an issue.
-   - A cause that was handled before (status `issue` or `exception`, or findings addressed with a note) and comes back means the handling did not hold: say so and recommend a stronger change, not the same one again.
+   - A cause that was handled before (status `issue` or `exception`, or findings addressed with a note) and comes back means the handling did not hold: its `recurrence:` line says `returned`. Say so and recommend a stronger change, not the same one again. `calm` means unproven, not fixed: say how many more iterations it needs. Only `held` justifies saying that the change worked.
    - A one-off is a dismissal; not a one-off without a solution yet is watched.
    - Among changes, prefer in this order: remove the cause, make the failure message or the check say what to do, document it. Documentation in `AGENTS.md` or another file that is loaded in every session comes last, because it grows what every session pays for; a failing hook that already says it clearly needs no documentation.
    The possible outcomes are:
@@ -47,7 +47,7 @@ You are the one who knows what to do. For every cluster you reach a conclusion a
    - Always validate with `check`.
 7. **Repository switch.** When the smooth rate is above 90% over at least 20 iterations and few findings are open, offer `repos: OWNER/NAME: enabled: false`.
 8. **Purge.** At the end offer `agent-feedback-mcp purge` and say what it deletes: only findings addressed longer ago than `retention_days` (see `check`), with their notes, except the findings of watched clusters, and clusters that are no longer watched once they have no finding left. Nothing recent is lost, so the handling of a cause stays readable for the next review; the iterations stay and the kinds stay counted. Run it only after a yes.
-9. **Close.** Report what was done per cluster. For clusters with status `issue` or `exception`, `summary --since DAY` and `findings --since DAY --status all` show whether the problem came back after the change: say so.
+9. **Close.** Report what was done per cluster. For clusters with status `issue` or `exception`, the `recurrence:` line of `clusters --status all` shows whether the problem came back after the change (`returned`, `calm`, `held`): say so.
 
 ## Who owns the cause
 

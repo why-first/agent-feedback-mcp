@@ -588,7 +588,7 @@ fn clusters_are_printed_as_a_json_array() {
         json!([{
             "id": "c1", "status": "watching", "title": "release", "description": "release fails",
             "threshold": 10, "iterations": 1, "worst": "blocked", "due": true,
-            "repos": ["example-org/beta"]
+            "repos": ["example-org/beta"], "recurrence": null
         }])
     );
     assert_eq!(
@@ -641,4 +641,101 @@ fn the_json_option_is_taken_out_of_the_arguments_wherever_it_stands() {
         (args(&["--kind", "x"]), true)
     );
     assert_eq!(cli::json_flag(&args(&[])), (args(&[]), false));
+}
+
+/// A handled cluster changed on 2026-01-10 whose cause hit 2 of 10 iterations before that.
+fn handled_cluster(fixture: &Fixture, after: &[(&str, bool)]) -> String {
+    let store = fixture.store();
+    let iteration = |id: String, day: &str, hit: bool| {
+        let findings = if hit {
+            json!([{"id": format!("{id}.1"), "kind": "late-failure", "where": "gate",
+                "consequence": "rework", "evidence": "e", "change": "c"}])
+        } else {
+            json!([])
+        };
+        store
+            .append(
+                &json!({"id": id, "ts": format!("{day}T10:00:00Z"), "repo": "demo",
+                "ref": "#1", "smooth": !hit, "findings": findings}),
+            )
+            .unwrap();
+    };
+    for day in 1..=10 {
+        iteration(
+            format!("b{day}"),
+            &format!("2026-01-{day:02}"),
+            day % 5 == 0,
+        );
+    }
+    for (number, (day, hit)) in after.iter().enumerate() {
+        iteration(format!("a{number}"), day, *hit);
+    }
+    store
+        .append(
+            &json!({"ts": "2026-01-10T12:00:00Z", "cluster": "c1", "title": "gate",
+            "description": "the gate fails late", "status": "issue", "threshold": 10}),
+        )
+        .unwrap();
+    let mut assigned = vec!["b5.1".to_string(), "b10.1".to_string()];
+    assigned.extend(
+        after
+            .iter()
+            .enumerate()
+            .filter(|(_, (_, hit))| *hit)
+            .map(|(number, _)| format!("a{number}.1")),
+    );
+    store
+        .append(&json!({"ts": "2026-01-10T12:00:01Z", "assign": "c1",
+            "findings": assigned}))
+        .unwrap();
+    let dataset = store.load().unwrap();
+    let (filter, _) = cli::cluster_filter(&[]).unwrap();
+    cli::clusters(&dataset, &filter, None)
+}
+
+// @verifies REQ-0029
+#[test]
+fn a_handled_cluster_is_calm_until_enough_iterations_passed_and_returned_at_the_first_hit() {
+    let quiet = |count: usize| -> Vec<(&'static str, bool)> {
+        (0..count).map(|_| ("2026-02-01", false)).collect()
+    };
+    let listing = handled_cluster(&Fixture::new(), &quiet(5));
+    assert!(
+        listing.contains(
+            "  recurrence: calm: 0 of 5 iterations since 2026-01-10, needs 15 to hold (before: 2 of 10)\n"
+        ),
+        "{listing}"
+    );
+    let listing = handled_cluster(&Fixture::new(), &quiet(15));
+    assert!(
+        listing.contains(
+            "  recurrence: held: 0 of 15 iterations since 2026-01-10 (before: 2 of 10)\n"
+        ),
+        "{listing}"
+    );
+    let mut back = quiet(3);
+    back.push(("2026-02-02", true));
+    let listing = handled_cluster(&Fixture::new(), &back);
+    assert!(
+        listing.contains(
+            "  recurrence: returned: 1 of 4 iterations since 2026-01-10 (before: 2 of 10)\n"
+        ),
+        "{listing}"
+    );
+}
+
+// @verifies REQ-0029
+// @verifies REQ-0027
+#[test]
+fn the_json_of_a_handled_cluster_carries_its_recurrence() {
+    let fixture = Fixture::new();
+    handled_cluster(&fixture, &[("2026-02-01", false), ("2026-02-02", true)]);
+    let dataset = fixture.store().load().unwrap();
+    let (filter, _) = cli::cluster_filter(&[]).unwrap();
+    let list = parsed(&cli::clusters_json(&dataset, &filter, None));
+    assert_eq!(
+        list[0]["recurrence"],
+        json!({"state": "returned", "since": "2026-01-10T12:00:00Z", "before_iterations": 10,
+            "before_hits": 2, "after_iterations": 2, "after_hits": 1, "needed": 15})
+    );
 }

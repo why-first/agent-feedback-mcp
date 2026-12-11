@@ -1,0 +1,8 @@
+id: DEC-0009
+name: A Handled Cause Is Judged by Its Return, Not by a Verdict
+context: >-
+  After a cluster ends in an issue, an exception or a closure, the review needs to know whether the handling held. A verdict of effective or ineffective would have to be computed from iterations of a few repositories collected over days: a cause that hits one iteration in five needs dozens of clean iterations before its absence means anything, the rate of smooth iterations moves by ten points from one busy session, and the agents' own reports are the only signal, which a change of instructions can shift by itself.
+decision: >-
+  The clusters command shows for every cluster that is no longer watched whether its cause returned, counted in the iterations of the repositories where the cause was seen: the cause has returned at the first new finding assigned to the cluster after the cluster was last changed, has held once as many iterations passed without it as three times the number of iterations per hit before the change, and is calm until then. The command prints the counts before and after the change and no verdict about whether a change was good. The JSON listing carries the same numbers.
+rationale: >-
+  A return is observable from one event and needs no statistics, while a lasting success can only be claimed once enough evidence has accumulated, and the rule of three says how much: after three times the former number of iterations per hit without a hit the rate has fallen with about 95 percent confidence. The rule is asymmetric on purpose, because a false alarm costs one look and a false success would hide a cause. A verdict with automatic reactions such as a revert was rejected because the data cannot support it yet.
