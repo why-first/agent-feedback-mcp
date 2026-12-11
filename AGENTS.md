@@ -6,6 +6,7 @@
 - Every active requirement is cited by a test with `@verifies REQ-NNNN` or carries a `test_exemption`. Tests that need the marker in a fixture assemble it from parts so that they do not cite requirements through their fixtures.
 - Write a decision only for a significant choice with a real alternative, and ask the owner first.
 - Changing the tool, its arguments or what it returns updates `src/resources/tools.json`, the instructions in `src/resources/instructions.txt` and the tool table in the README together; the `submit` and `instructions` subcommands follow the same files.
+- Changing the tool, the stored format or the steps of the review skill updates the diagrams and tables of `docs/product.md` in the same change.
 - Changing the configuration keys or their defaults updates `feedback.example.yaml`, which a test holds equal to the defaults, and the configuration table in the README.
 
 ## Hard rules

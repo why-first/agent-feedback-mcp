@@ -1,0 +1,218 @@
+# Agent Feedback MCP: the product in one place
+
+This page describes everything the product consists of and how its two interfaces work. The [README](../README.md) is the manual (install, configuration, every command); the [Why artifacts](../why/README.md) hold the requirements and decisions behind it. This page is the map between them.
+
+The product has two interfaces and one store between them:
+
+1. **Agents report feedback** after each finished iteration, through the MCP tool `submit`.
+2. **You handle the feedback** in a dialog with the review skill, which uses the commands of the same executable.
+
+```mermaid
+flowchart LR
+    agent["Coding agent"] -- "submit (MCP tool)" --> server["agent-feedback-mcp serve"]
+    script["Script or CI job"] -- "submit (stdin)" --> cli["agent-feedback-mcp commands"]
+    server --> store[("findings.jsonl")]
+    cli --> store
+    config["feedback.yaml"] --> server
+    config --> cli
+    store --> cli
+    skill["Review skill"] -- "commands" --> cli
+    skill -- "gh issue create" --> github["GitHub issues"]
+    you(["You"]) <--> skill
+```
+
+Everything is local: one executable, no network port, no write access to any repository. The configuration (`feedback.yaml`) and the data (`data/findings.jsonl`) live in one directory on your machine, which `AGENT_FEEDBACK_MCP_HOME` can move.
+
+## 1. Agents report feedback
+
+### What the agent sees
+
+| When | What the agent gets |
+|---|---|
+| Session start | The **instructions**: when to report, what a finding is, and the configured **exceptions** (topics it must not report). |
+| Tool list | One tool, `submit`. Its description carries the configured **kinds**, and the `kind` field is an enum of them. |
+
+There is exactly one tool on purpose: every tool costs tokens in every session of every agent. Everything that evaluates findings is a command for you and the skill, never a tool for agents.
+
+### The call
+
+The instructions tell the agent to call `submit` once per finished issue (or increment), before it pushes, also when nothing got in the way. Smooth iterations count: they make the rate of friction computable.
+
+```mermaid
+sequenceDiagram
+    participant A as Agent
+    participant S as Server
+    participant F as findings.jsonl
+    S-->>A: instructions and the tool submit
+    Note over A: finishes an issue, before the push
+    A->>S: submit(repo, ref, smooth or findings, helped)
+    alt feedback is off for the repository
+        S-->>A: disabled
+        Note over A: stops calling for the session
+    else the input is invalid
+        S-->>A: error with the reason
+    else
+        S->>F: append one line
+        S-->>A: ok
+    end
+```
+
+| Field | Meaning |
+|---|---|
+| `repo` | Absolute path of the folder the agent worked in. The server names the repository from it (origin remote as `owner/name`, else the folder name). |
+| `ref` | Issue number, else commit hash. |
+| `smooth` | `true` when nothing noteworthy got in the way; then no findings. |
+| `findings` | One to five, most costly first. Each has `kind`, `where`, `consequence`, `evidence`, `change`. |
+| `helped` | At most two things that saved effort and should stay. |
+
+A finding is an observed event, not a rating:
+
+| Field | Meaning |
+|---|---|
+| `kind` | The lever to change, one of your configured kinds or `other`. |
+| `where` | The file, tool, rule or command that caused it. Free text. |
+| `consequence` | `noticed`, `extra-steps`, `rework` or `blocked`. |
+| `evidence` | What happened, concretely. |
+| `change` | What to change where, so it does not happen again. |
+
+The server adds the id, the time, the client name from the handshake, a session id and the repository name. The answer is `ok`, `disabled` or an error that names the problem. It never drops a finding because of its text: exceptions are advice in the instructions, not a filter.
+
+### What is stored
+
+One JSON line per iteration, appended; the same file also holds lines for what you do with findings (addressed, clusters, assignments, tally). Never edit it by hand.
+
+```json
+{"id":"5c1a9e0d1","ts":"2026-12-11T09:30:00Z","client":"claude-code","session":"5c1a9e0d",
+ "repo":"example-org/app","ref":"#456","smooth":false,
+ "findings":[{"id":"5c1a9e0d1.1","kind":"late-failure","where":"pre-push file-size rule",
+   "consequence":"rework","evidence":"Rule failed at push, after the work.","change":"Run the rule in pre-commit."}],
+ "helped":["for_files"]}
+```
+
+### Without MCP
+
+Scripts and CI jobs call `agent-feedback-mcp submit` with the same JSON on standard input (exit code 0 `ok`, 3 `disabled`, 1 refused); `instructions` prints what an agent would be told. Findings collected in a job that disappears are moved out by the workflow and merged with `import`; see the README.
+
+## 2. You handle the feedback
+
+You start the dialog with `/feedback-review`. The skill reads and changes findings only through the commands of the executable, and nothing outward-facing happens without your explicit yes.
+
+```mermaid
+flowchart TD
+    start(["/feedback-review"]) --> pre["Preconditions: executable, gh login, merge collected files with import"]
+    pre --> scope{"Open findings in the current repository?"}
+    scope -- yes --> overview
+    scope -- no --> pick["repos: you pick one with findings"] --> overview
+    overview["Overview: summary, helped list, clusters line"] --> match
+    match["Match: clusters of all repositories, handled ones included, against the unassigned findings of all repositories"] --> assign
+    assign["Assign findings to known clusters, say so in one line"] --> group
+    group["Group the rest by cause, rank by count and worst consequence"] --> more{"A due cluster or new group left?"}
+    more -- yes --> rec["Present it and recommend one action with one reason"]
+    rec --> answer{"Your answer"}
+    answer -- "yes" --> act["Carry it out"]
+    answer -- "no, instead X" --> act
+    act --> more
+    more -- no --> kinds["Kinds: propose changes from the counts"]
+    kinds --> purge["Offer purge"]
+    purge --> close["Report per cluster; check recurrence"]
+```
+
+Matching always looks at all repositories, whatever repository you started in, because a cause often sits in something they share.
+
+### The recommendation
+
+For each cluster the skill comes to one conclusion and puts it to you with one reason; it names a doubt only when it has a concrete one. The rules it applies:
+
+| Situation | Recommendation |
+|---|---|
+| The cause shows in two or more repositories, or its file or rule lives in something shared | Issue in the repository that owns it, found by lookup, not in the repositories that observed it |
+| A `blocked` finding | Issue |
+| A handled cause comes back (`recurrence: returned`) | The handling did not hold: a stronger change, not the same again |
+| Accepted trade-off, decided elsewhere | Exception for the agents in `feedback.yaml` |
+| A one-off | Dismiss |
+| Not a one-off, no solution yet | Watch with a threshold |
+
+Among changes it prefers: remove the cause, make the failure message or check say what to do, document it. Documentation in a file that every session loads comes last.
+
+### What happens to a cluster
+
+A **cluster** is a recurring cause, possibly across repositories. It is **due** when the number of distinct iterations behind it reaches its threshold (10 by default) or when it holds an open `blocked` finding. Only due clusters and new groups are discussed.
+
+```mermaid
+stateDiagram-v2
+    [*] --> watching: cluster new
+    watching --> watching: threshold doubled
+    watching --> issue: issue created
+    watching --> exception: exception written
+    watching --> closed: judged settled
+    issue --> watching: cause returned, observe again
+    exception --> watching: cause returned, observe again
+    closed --> watching: cause returned, observe again
+```
+
+Statuses are set by you or the skill with `cluster set`. Whether a handled cluster's cause came back is the `recurrence:` line that `clusters --status all` shows for every cluster that is no longer watched: `returned` at the first new finding after the change, `held` once as many iterations passed without one as three times the iterations per hit before the change, `calm` in between. It reports counts and no verdict on whether a change was good (DEC-0009).
+
+### What happens to a finding
+
+```mermaid
+stateDiagram-v2
+    [*] --> open: submit
+    open --> addressed: address, with a note such as the issue link
+    addressed --> purged: purge, after retention_days
+    purged --> [*]
+    note right of purged
+        Iterations stay, kinds stay counted.
+        Findings of watched clusters are kept.
+    end note
+```
+
+`retention_days` is 365 by default: an addressed finding, its note and its handled cluster stay readable that long, so a later review can see what was found, what was done and whether it held. `0` deletes at once; a large value keeps everything for analysis.
+
+### Creating an issue
+
+```mermaid
+flowchart LR
+    ctx["Read AGENTS.md, recent issues, why/ of the owner"] --> dup["Search open issues for a duplicate"]
+    dup -- "plausible match" --> comment["Propose a comment instead"]
+    dup -- "none" --> draft["Draft: problem, frequency, evidence as facts, change, how to verify"]
+    draft --> privacy["Privacy check of every sentence"]
+    privacy --> confirm{"You confirm the exact text"}
+    confirm -- yes --> create["gh issue create in the owning repository"]
+    create --> handover["address the findings with the issue URL as note"]
+```
+
+An issue contains only what is in the repository: no paths outside it, no customer names, no secrets, not even the names of environment variables.
+
+### What needs your yes
+
+Creating or commenting on an issue (with the final text shown), every change to `feedback.yaml` (with the diff), `purge`, and any correction of the skill's assignments. The skill never closes an issue.
+
+## Where things live
+
+| What | Where |
+|---|---|
+| Executable, server and commands | `src/` (`mcp.rs` protocol, `tools.rs` submit, `store.rs` file, `cli.rs` commands, `config.rs`) |
+| Text agents read | `src/resources/instructions.txt`, `src/resources/tools.json` |
+| Review skill | [`skills/feedback-review/SKILL.md`](../skills/feedback-review/SKILL.md) |
+| Your configuration and data | `feedback.yaml` and `data/findings.jsonl` in the data directory |
+| Why the product is as it is | [`why/`](../why/README.md): requirements (`REQ`), decisions (`DEC`), components (`COMP`) |
+
+## Decisions that shape the product
+
+| Decision | In short |
+|---|---|
+| [DEC-0002](../why/decisions/DEC-0002.yaml) | Findings are observed events with evidence, not scores. |
+| [DEC-0003](../why/decisions/DEC-0003.yaml) | Exceptions are advice to the agent, never a filter. |
+| [DEC-0004](../why/decisions/DEC-0004.yaml) | Agents see one tool; evaluation runs as commands. |
+| [DEC-0005](../why/decisions/DEC-0005.yaml) | Recurring causes are clusters in the store, with a threshold. |
+| [DEC-0006](../why/decisions/DEC-0006.yaml) | The environment chooses the place; the workflow moves the data. |
+| [DEC-0007](../why/decisions/DEC-0007.yaml) | Listings offer a JSON document with stable keys. |
+| [DEC-0008](../why/decisions/DEC-0008.yaml) | Purge keeps findings for a retention period. |
+| [DEC-0009](../why/decisions/DEC-0009.yaml) | A handled cause is judged by its return, not by a verdict. |
+
+## Known limits
+
+- `where` is free text, so one cause appears under many spellings. Grouping is the skill's job; the server does not match by wording (DEC-0003, REQ-0005).
+- A returned cause shows as `returned` only after the review has assigned the new finding to its cluster.
+- Agents get nothing back from `submit` except `ok`: they do not learn that a cause is known or handled.
+- There is no verdict whether a change helped, and no autonomous change of a repository. The collected data is too thin yet to support either; `recurrence` is the first step.

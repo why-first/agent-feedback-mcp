@@ -40,7 +40,7 @@ Usage:
   agent-feedback-mcp address ID... [--note TEXT]
       Mark findings as addressed, with a note such as the link to an issue
   agent-feedback-mcp purge
-      Delete addressed findings except those of watched clusters; the iterations stay, the kinds are tallied. Takes
+      Delete findings addressed longer ago than retention_days, except those of watched clusters; the iterations stay, the kinds are tallied. Takes
       no arguments
   agent-feedback-mcp check
       Validate the configuration

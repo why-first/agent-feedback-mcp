@@ -8,6 +8,8 @@ It is experimental. It is one small executable that never writes to your reposit
 
 ## How it fits together
 
+For the whole product with diagrams of both interfaces, the agent's `submit` call and the review dialog, see the [product description](docs/product.md).
+
 Feedback goes through three steps, and the executable serves each of them:
 
 1. **Collect.** Agents report after each finished iteration. This is the main use: you register the executable as an [MCP server](#install), and the agent sees one tool, `submit`. Scripts and CI jobs can report without MCP by calling the same executable, see [without MCP](#without-mcp).
