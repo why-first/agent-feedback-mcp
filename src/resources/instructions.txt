@@ -9,5 +9,6 @@ that causes new friction, call it again with the same ref and only the new findi
 do not call it again in this session.
 
 WHAT: observed events with evidence, not impressions: what you read twice, retried, redid or waited for, and where
-the cause sits. At most 5 findings, most costly first.
+the cause sits. At most 5 findings, most costly first. Name the cause in `where`, the file, rule or tool that has to
+change, not the command during which you noticed it: findings are counted by it.
 {EXCEPTIONS}

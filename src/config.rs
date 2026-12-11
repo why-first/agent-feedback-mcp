@@ -165,6 +165,21 @@ impl Config {
             .map_or(self.enabled, |(_, enabled)| *enabled)
     }
 
+    /// A short fingerprint of what shapes the reports an agent makes, the kinds with their hints and the exceptions,
+    /// so that iterations collected under different conditions can be told apart later.
+    #[must_use]
+    pub fn setup(&self) -> String {
+        let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+        let kinds = self.kinds.iter().map(|k| format!("k:{}={}", k.id, k.hint));
+        let exceptions = self.exceptions.iter().map(|e| format!("e:{e}"));
+        for part in kinds.chain(exceptions) {
+            for byte in part.bytes().chain(std::iter::once(0)) {
+                hash = (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
+            }
+        }
+        format!("{:08x}", u32::try_from(hash >> 32).unwrap_or_default())
+    }
+
     #[must_use]
     pub fn override_count(&self) -> usize {
         self.overrides.len()

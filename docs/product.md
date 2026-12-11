@@ -70,12 +70,12 @@ A finding is an observed event, not a rating:
 | Field | Meaning |
 |---|---|
 | `kind` | The lever to change, one of your configured kinds or `other`. |
-| `where` | The file, tool, rule or command that caused it. Free text. |
+| `where` | The file, rule or tool that has to change, not the command during which it was noticed. Free text. |
 | `consequence` | `noticed`, `extra-steps`, `rework` or `blocked`. |
 | `evidence` | What happened, concretely. |
 | `change` | What to change where, so it does not happen again. |
 
-The server adds the id, the time, the client name from the handshake, a session id and the repository name. The answer is `ok`, `disabled` or an error that names the problem. It never drops a finding because of its text: exceptions are advice in the instructions, not a filter.
+The server adds the id, the time, the client name from the handshake, a session id, the repository name, its own version and a fingerprint of the kinds and exceptions it runs with (`setup`), so that findings collected under different conditions can be told apart later. The answer is `ok`, `disabled` or an error that names the problem. It never drops a finding because of its text: exceptions are advice in the instructions, not a filter.
 
 ### What is stored
 
@@ -83,6 +83,7 @@ One JSON line per iteration, appended; the same file also holds lines for what y
 
 ```json
 {"id":"5c1a9e0d1","ts":"2026-12-11T09:30:00Z","client":"claude-code","session":"5c1a9e0d",
+ "version":"0.1.0","setup":"3f9a07c1",
  "repo":"example-org/app","ref":"#456","smooth":false,
  "findings":[{"id":"5c1a9e0d1.1","kind":"late-failure","where":"pre-push file-size rule",
    "consequence":"rework","evidence":"Rule failed at push, after the work.","change":"Run the rule in pre-commit."}],
@@ -213,6 +214,6 @@ Creating or commenting on an issue (with the final text shown), every change to 
 ## Known limits
 
 - `where` is free text, so one cause appears under many spellings. Grouping is the skill's job; the server does not match by wording (DEC-0003, REQ-0005).
-- A returned cause shows as `returned` only after the review has assigned the new finding to its cluster.
+- A returned cause shows as `returned` only after the review has assigned the new finding to its cluster; until then the `recurrence:` line names the unassigned findings since the change.
 - Agents get nothing back from `submit` except `ok`: they do not learn that a cause is known or handled.
 - There is no verdict whether a change helped, and no autonomous change of a repository. The collected data is too thin yet to support either; `recurrence` is the first step.

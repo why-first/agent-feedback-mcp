@@ -63,6 +63,9 @@ pub struct Iteration {
     pub id: String,
     pub ts: String,
     pub client: String,
+    /// The version of the server and the fingerprint of the kinds and exceptions it was started with.
+    pub version: String,
+    pub setup: String,
     pub repo: String,
     pub reference: String,
     pub smooth: bool,
@@ -150,6 +153,8 @@ fn iteration(record: &Value) -> Option<Iteration> {
         id: record.get("id")?.as_str()?.to_string(),
         ts: text(record, "ts"),
         client: text(record, "client"),
+        version: text(record, "version"),
+        setup: text(record, "setup"),
         repo: text(record, "repo"),
         reference: text(record, "ref"),
         smooth: record.get("smooth") == Some(&Value::Bool(true)),

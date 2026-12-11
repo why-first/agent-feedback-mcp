@@ -222,3 +222,36 @@ fn the_checkout_is_not_changed_by_a_submission() {
     submit(&mut server, &repo, &json!({"smooth": true})).unwrap();
     assert_eq!(tree(&repo), before);
 }
+
+// @verifies REQ-0006
+#[test]
+fn an_iteration_records_the_version_and_a_fingerprint_of_the_kinds_and_exceptions() {
+    let fixture = Fixture::new();
+    let repo = fixture.checkout("demo", None);
+    let setups: Vec<String> = [
+        "",
+        "retention_days: 30\n",
+        "exceptions:\n  - Compile time is decided.\n",
+        "kinds:\n  slow-ci: the pipeline took long\n",
+    ]
+    .iter()
+    .map(|config| {
+        let mut server = fixture.server(config);
+        submit(&mut server, &repo, &json!({"smooth": true})).unwrap();
+        lines(&fixture).last().unwrap()["setup"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    })
+    .collect();
+    let records = lines(&fixture);
+    assert_eq!(records[0]["version"], env!("CARGO_PKG_VERSION"));
+    assert!(setups.iter().all(|setup| setup.len() == 8));
+    assert_eq!(
+        setups[0], setups[1],
+        "the retention period does not shape reports"
+    );
+    assert_ne!(setups[0], setups[2]);
+    assert_ne!(setups[0], setups[3]);
+    assert_ne!(setups[2], setups[3]);
+}

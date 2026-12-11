@@ -38,7 +38,7 @@ It is the only tool on purpose: every tool definition costs tokens in every sess
 | Field | Meaning |
 |---|---|
 | `kind` | The lever to change, from the list in your configuration (for example `stale-context` or `tool-gap`), or `other`. |
-| `where` | The file, tool, rule or command that caused it. This is what findings are counted by. |
+| `where` | The file, rule or tool that has to change, the cause, not the command during which the agent noticed it. This is what findings are counted by. |
 | `consequence` | `noticed` (no real effort lost), `extra-steps` (additional reads, calls or retries), `rework` or `blocked`. |
 | `evidence` | What happened, concretely. |
 | `change` | What to change where, so that it does not happen again. |

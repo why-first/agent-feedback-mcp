@@ -156,6 +156,8 @@ impl Server {
                 "ts": store::timestamp(),
                 "client": self.client,
                 "session": self.session,
+                "version": VERSION,
+                "setup": self.config.setup(),
                 "repo": identity,
                 "ref": reference,
                 "smooth": smooth,

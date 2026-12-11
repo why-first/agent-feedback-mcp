@@ -1,0 +1,8 @@
+id: DEC-0010
+name: Every Iteration Records the Conditions It Was Collected Under
+context: >-
+  What agents report depends on what they are told: the instructions of the server, the kinds and the exceptions. These changed while findings were being collected, so a later comparison of before and after cannot tell whether a cause became rarer or whether agents were told to stop reporting it. The conditions of an iteration cannot be reconstructed afterwards, and agents cannot be asked to state them.
+decision: >-
+  The server writes its version and a short fingerprint of the configured kinds and exceptions into every iteration it stores, next to the time and the client name. The agent passes and sees nothing of it. The fingerprint is a hash of the kinds with their hints and the exceptions, so any change of them changes it, and other settings such as the retention period or the repositories switched off do not.
+rationale: >-
+  Storing it costs the agents no tokens and a few bytes per line, and it is the only way to keep a series of iterations comparable over a change of instructions. Asking the agent was rejected because it cannot know and would be an extra field in every session. Recording the full text was rejected because it would repeat a long text in every line.

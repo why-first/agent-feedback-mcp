@@ -338,6 +338,8 @@ struct Recurrence {
     before: (usize, usize),
     after: (usize, usize),
     needed: usize,
+    /// Open findings in those repositories since the change that no cluster has taken yet.
+    unassigned: usize,
 }
 
 impl Recurrence {
@@ -360,7 +362,7 @@ impl Recurrence {
         if repos.is_empty() {
             return None;
         }
-        let (mut before, mut after) = ((0, 0), (0, 0));
+        let (mut before, mut after, mut unassigned) = ((0, 0), (0, 0), 0);
         for iteration in dataset
             .iterations
             .iter()
@@ -373,12 +375,20 @@ impl Recurrence {
             };
             side.0 += 1;
             side.1 += usize::from(hits(iteration));
+            if iteration.ts > cluster.updated {
+                unassigned += iteration
+                    .findings
+                    .iter()
+                    .filter(|f| f.cluster.is_none() && !f.addressed)
+                    .count();
+            }
         }
         Some(Recurrence {
             since: cluster.updated.clone(),
             before,
             after,
             needed: (3 * before.0).checked_div(before.1).map_or(0, |n| n.max(1)),
+            unassigned,
         })
     }
 
@@ -398,8 +408,16 @@ impl Recurrence {
         } else {
             String::new()
         };
+        let unassigned = if self.unassigned == 0 {
+            String::new()
+        } else {
+            format!(
+                "; {} unassigned findings since in these repositories, assign them first",
+                self.unassigned
+            )
+        };
         format!(
-            "{}: {} of {} iterations since {}{needs} (before: {} of {})",
+            "{}: {} of {} iterations since {}{needs} (before: {} of {}){unassigned}",
             self.state(),
             self.after.1,
             self.after.0,
@@ -418,6 +436,7 @@ impl Recurrence {
             "after_iterations": self.after.0,
             "after_hits": self.after.1,
             "needed": self.needed,
+            "unassigned": self.unassigned,
         })
     }
 }

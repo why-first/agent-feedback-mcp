@@ -736,6 +736,29 @@ fn the_json_of_a_handled_cluster_carries_its_recurrence() {
     assert_eq!(
         list[0]["recurrence"],
         json!({"state": "returned", "since": "2026-01-10T12:00:00Z", "before_iterations": 10,
-            "before_hits": 2, "after_iterations": 2, "after_hits": 1, "needed": 15})
+            "before_hits": 2, "after_iterations": 2, "after_hits": 1, "needed": 15, "unassigned": 0})
+    );
+}
+
+// @verifies REQ-0029
+#[test]
+fn a_handled_cluster_names_the_findings_since_the_change_that_no_cluster_has_taken() {
+    let fixture = Fixture::new();
+    handled_cluster(&fixture, &[("2026-02-01", false)]);
+    fixture
+        .store()
+        .append(
+            &json!({"id": "late", "ts": "2026-02-03T10:00:00Z", "repo": "demo", "ref": "#2",
+            "smooth": false, "findings": [{"id": "late.1", "kind": "late-failure", "where": "gate",
+            "consequence": "rework", "evidence": "e", "change": "c"}]}),
+        )
+        .unwrap();
+    let dataset = fixture.store().load().unwrap();
+    let (filter, _) = cli::cluster_filter(&[]).unwrap();
+    let listing = cli::clusters(&dataset, &filter, None);
+    assert!(
+        listing
+            .contains("; 1 unassigned findings since in these repositories, assign them first\n"),
+        "{listing}"
     );
 }
