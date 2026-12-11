@@ -14,6 +14,8 @@ use crate::identity;
 pub const MAX_KINDS: usize = 12;
 pub const MAX_EXCEPTIONS: usize = 10;
 pub const MAX_EXCEPTION_CHARS: usize = 160;
+pub const DEFAULT_RETENTION_DAYS: u32 = 365;
+pub const MAX_RETENTION_DAYS: u32 = 36_500;
 /// The kind for findings that fit no configured kind. It always exists and always comes last.
 pub const OTHER: &str = "other";
 const OTHER_HINT: &str = "anything that fits none of the above; say what it is in the evidence";
@@ -59,6 +61,8 @@ pub struct Config {
     pub kinds: Vec<Kind>,
     /// Topics that are decided or handled elsewhere; agents are told not to report them.
     pub exceptions: Vec<String>,
+    /// How many days `purge` keeps a finding after it was addressed; 0 deletes it at once.
+    pub retention_days: u32,
     overrides: Vec<(String, bool)>,
 }
 
@@ -76,6 +80,7 @@ impl Default for Config {
                     .collect(),
             ),
             exceptions: Vec::new(),
+            retention_days: DEFAULT_RETENTION_DAYS,
             overrides: Vec::new(),
         }
     }
@@ -135,6 +140,18 @@ impl Config {
             _ => bail!("kinds must be a mapping of id to hint"),
         }
         config.exceptions = exceptions(&document["exceptions"])?;
+        match &document["retention_days"] {
+            Yaml::BadValue | Yaml::Null => {}
+            Yaml::Integer(days) => {
+                config.retention_days = u32::try_from(*days)
+                    .ok()
+                    .filter(|days| *days <= MAX_RETENTION_DAYS)
+                    .ok_or_else(|| {
+                        anyhow!("retention_days must be between 0 and {MAX_RETENTION_DAYS}")
+                    })?;
+            }
+            _ => bail!("retention_days must be a number of days"),
+        }
         config.overrides = overrides(&document["repos"])?;
         Ok(config)
     }

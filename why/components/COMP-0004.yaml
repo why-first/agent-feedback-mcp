@@ -9,7 +9,7 @@ scope:
 - Lists how often each kind was chosen.
 - Prints the findings, the clusters and the kinds as a JSON document on request.
 - Imports a findings file given by path or on standard input.
-- Marks findings as addressed and purges them on request.
+- Marks findings as addressed and purges them on request, with the retention period of the configuration.
 out_of_scope:
 - description: Collecting findings from agents.
   owner: COMP-0003
@@ -36,3 +36,4 @@ requirements:
 - REQ-0024
 - REQ-0026
 - REQ-0027
+- REQ-0028

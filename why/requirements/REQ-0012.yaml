@@ -2,8 +2,9 @@ id: REQ-0012
 name: Findings Are Addressed, Then Purged
 area: store
 description: >-
-  A finding can be marked as addressed by its id with an optional note, such as the link to an issue, that the list of findings shows, an unknown id is refused, and purging deletes addressed findings and the notes about them while every iteration stays, except findings that belong to a watched cluster, which are kept, and clusters that are no longer watched, which are deleted with their assignments. The kinds of the deleted findings stay counted in a tally. Purging takes no arguments: any argument, `--help` included, shows the usage and deletes nothing.
+  A finding can be marked as addressed by its id with an optional note, such as the link to an issue, that the list of findings shows, an unknown id is refused, and purging deletes addressed findings and the notes about them once the retention period of REQ-0028 has passed while every iteration stays, except findings that belong to a watched cluster, which are kept, and clusters that are no longer watched, which are deleted with their assignments once they have no finding left and the retention period has passed. The kinds of the deleted findings stay counted in a tally. Purging takes no arguments: any argument, `--help` included, shows the usage and deletes nothing.
 rationale: An addressed finding stays visible with the note of where it went as a baseline until it is deleted, and the rate of smooth iterations stays correct after the purge.
 decisions:
 - DEC-0004
 - DEC-0005
+- DEC-0008

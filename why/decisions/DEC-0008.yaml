@@ -1,0 +1,8 @@
+id: DEC-0008
+name: Purge Keeps Findings for a Retention Period
+context: >-
+  Purge deleted addressed findings and every cluster that was no longer watched at once. The evidence of what was found, what was done about it and whether the cause came back disappeared exactly when it became useful: a review could no longer see that a cause had been handled, which change handled it, or whether the handling held, and a later evaluation had nothing to learn from. The findings are small and stay on the machine of the person who evaluates.
+decision: >-
+  The configuration has the key retention_days, 365 by default. Purge deletes an addressed finding only when it was addressed more than that many days ago, and still keeps the findings of watched clusters. A cluster that is no longer watched is deleted only when it has no finding left and was last written more than that many days ago, so the handling of a cause, its status and the findings behind it stay readable for a year. The value 0 restores the former behavior of deleting at once, and a large value keeps everything for analysis. The tally of kinds, the iterations and the number of days stay as they were.
+rationale: >-
+  Time is the one bound that needs no judgment about the content and keeps the file small, while a retention in days lets the owner choose between privacy and analysis without a second mode. Keeping the clusters with their findings preserves the memory of how a cause was handled, which the review needs to tell a recurrence from a new cause. A debug switch that keeps everything was rejected because it is the same setting with a larger number.

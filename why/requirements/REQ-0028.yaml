@@ -1,0 +1,8 @@
+id: REQ-0028
+name: Addressed Findings Are Kept for a Retention Period
+area: store
+description: >-
+  The configuration key retention_days, 365 by default and between 0 and 36500, tells purge how long to keep a finding after it was addressed: purge deletes it only when it was addressed more than that many days ago, and a cluster that is no longer watched only when it has no finding left and was last written more than that many days ago. With 0 an addressed finding is deleted at once. Any other value is refused by the configuration check with a message that names the key.
+rationale: The handling of a cause and the findings behind it stay readable long enough to tell a recurrence from a new cause and to judge afterwards whether a change helped, and the owner decides how long.
+decisions:
+- DEC-0008

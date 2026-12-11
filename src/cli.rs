@@ -763,7 +763,7 @@ pub fn repos(dataset: &Dataset) -> String {
 #[must_use]
 pub fn check(config: &Config, path: &Path) -> String {
     format!(
-        "configuration ok: {} ({})\nenabled: {}\nkinds: {} and other\nexceptions: {}\nrepository overrides: {}\n",
+        "configuration ok: {} ({})\nenabled: {}\nkinds: {} and other\nexceptions: {}\nretention: {} days\nrepository overrides: {}\n",
         path.display(),
         if path.exists() {
             "read"
@@ -773,6 +773,7 @@ pub fn check(config: &Config, path: &Path) -> String {
         config.enabled,
         config.kinds.len() - 1,
         config.exceptions.len(),
+        config.retention_days,
         config.override_count()
     )
 }

@@ -130,6 +130,7 @@ The configuration is optional: the file `feedback.yaml` in the [data directory](
 | `enabled` | Whether agents are asked for feedback in repositories without an entry under `repos`. Default `true`. |
 | `kinds` | The kinds of findings by the lever you would pull: an id and a one-line hint each. `other` always exists and does not count. At most 12. |
 | `exceptions` | Short statements about topics that are decided or handled elsewhere. At most 10 of up to 160 characters. |
+| `retention_days` | How many days `purge` keeps an addressed finding, and a cluster that is no longer watched. Default `365`; `0` deletes at once, a large value (at most `36500`) keeps everything for analysis. |
 | `repos` | Switch feedback on or off for single repositories, by `owner/name` of the origin remote or by name alone, ignoring case. |
 
 A configuration that adds a kind, silences a topic and switches one repository off:
@@ -207,7 +208,7 @@ The commands that change something take finding ids from `findings`, which print
 ### Acting on findings
 
 - `address` marks findings as addressed after you changed something, with an optional note such as the link to the issue that took them over. They stay visible as a baseline: a new finding for the same place afterwards means the change did not hold.
-- `purge` deletes addressed findings, except those of watched clusters, and clusters that are no longer watched. The iterations stay, so the rate of smooth iterations remains correct, and the kinds of the deleted findings stay counted for `kinds`. It takes no arguments; with any argument, `--help` included, it shows the usage and deletes nothing.
+- `purge` deletes findings that were addressed more than `retention_days` days ago (365 by default, see [configuration](#configuration)), except those of watched clusters, and clusters that are no longer watched once they have no finding left and are older than that. Until then the findings, their notes and the clusters stay, so you can see later what was found, what was done and whether it held. The iterations stay, so the rate of smooth iterations remains correct, and the kinds of the deleted findings stay counted for `kinds`. It takes no arguments; with any argument, `--help` included, it shows the usage and deletes nothing.
 - `check` validates the configuration, see [configuration](#configuration).
 
 ### Recurring causes
@@ -265,7 +266,7 @@ An iteration is named by the repository's origin remote, so the findings of a jo
 
 ## The review skill
 
-[`skills/feedback-review`](skills/feedback-review/SKILL.md) evaluates the findings in a dialog, for one repository or across several. It first assigns new findings to the clusters you already watch, then clusters the rest, and for each cluster that is due you decide: a GitHub issue in that repository, an exception, a dismissal, or watching it until it recurs often enough to be due. Watched clusters below their threshold are not discussed again. It also proposes changes to the kinds and the exceptions of `feedback.yaml` from the counts of `kinds`, and merges findings files that your workflows collected elsewhere with `import`. An issue contains only what is in the repository: no paths outside it, no customer names and no secrets, not even the names of environment variables. Copy or link the folder into the skills folder of your agent, for example `~/.claude/skills/`.
+[`skills/feedback-review`](skills/feedback-review/SKILL.md) evaluates the findings in a dialog. It starts in one repository but always matches against the clusters and findings of all of them, so a cause that sits in something shared is noticed. It first assigns new findings to the clusters you already watch, then clusters the rest, and for each cluster that is due it puts one recommendation with one reason to you, which you confirm or change: a GitHub issue in the repository that owns the cause, an exception, a dismissal, or watching it until it recurs often enough to be due. Watched clusters below their threshold are not discussed again. It also proposes changes to the kinds and the exceptions of `feedback.yaml` from the counts of `kinds`, and merges findings files that your workflows collected elsewhere with `import`. An issue contains only what is in the repository: no paths outside it, no customer names and no secrets, not even the names of environment variables. Copy or link the folder into the skills folder of your agent, for example `~/.claude/skills/`.
 
 ## Privacy
 

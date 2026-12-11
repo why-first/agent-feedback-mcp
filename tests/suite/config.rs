@@ -84,3 +84,26 @@ fn a_repository_override_beats_the_global_switch_by_owner_and_name_or_name() {
     let off = Config::parse("enabled: false\nrepos:\n  loud:\n    enabled: true\n").unwrap();
     assert!(off.is_enabled("example-org/loud") && !off.is_enabled("quiet"));
 }
+
+// @verifies REQ-0028
+#[test]
+fn the_retention_period_defaults_to_a_year_and_is_bounded() {
+    assert_eq!(Config::parse("").unwrap().retention_days, 365);
+    assert_eq!(
+        Config::parse("retention_days: 0").unwrap().retention_days,
+        0
+    );
+    assert_eq!(
+        Config::parse("retention_days: 36500")
+            .unwrap()
+            .retention_days,
+        36_500
+    );
+    for bad in [
+        "retention_days: -1",
+        "retention_days: 36501",
+        "retention_days: soon",
+    ] {
+        assert!(error(bad).contains("retention_days"), "{bad}");
+    }
+}

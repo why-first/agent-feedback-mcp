@@ -126,6 +126,7 @@ def main() -> None:
             lines(
                 "kinds:",
                 "  slow-ci: the pipeline took long",
+                "retention_days: 0",
                 "exceptions:",
                 "  - Rust compile time is decided.",
                 "repos:",

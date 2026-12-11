@@ -20,6 +20,10 @@ exceptions: []
   # - Use of the why MCP is evaluated by its own feedback tool.
   # - In Rust repositories, compile time and the choice of language are decided.
 
+# How many days `purge` keeps a finding after it was addressed, and a cluster that is no longer watched after its last
+# change. 0 deletes at once; a large value (at most 36500) keeps everything for later analysis.
+retention_days: 365
+
 # Switch feedback on or off for single repositories, by `owner/name` of the origin remote or by name only.
 repos: {}
   # why-first/why-mcp:

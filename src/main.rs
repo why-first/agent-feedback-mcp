@@ -119,9 +119,11 @@ fn main() -> ExitCode {
             eprint!("{HELP}");
             return ExitCode::from(2);
         }
-        Some("purge") => Store::new()
-            .purge_addressed()
-            .map(|removed| format!("removed {removed} addressed findings\n")),
+        Some("purge") => Config::load_default().and_then(|config| {
+            Store::new()
+                .purge_addressed(config.retention_days)
+                .map(|removed| format!("removed {removed} addressed findings\n"))
+        }),
         Some("check") => Config::load_default().map(|c| cli::check(&c, &config::config_path())),
         Some("--version" | "-V") => Ok(format!(
             "agent-feedback-mcp {}\n",

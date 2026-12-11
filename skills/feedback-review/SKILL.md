@@ -7,9 +7,11 @@ description: Reviews the findings that coding agents collected with the agent-fe
 
 Evaluate the findings, decide per cluster what happens, and leave nothing behind that was not agreed. Talk to the user informally ("du"). Nothing outward-facing happens without their explicit yes, cluster by cluster.
 
+You are the one who knows what to do. For every cluster you reach a conclusion and put **one recommendation** to the user, with one reason. They answer yes or no, or name what they want instead; you do not lay out alternatives. Say a doubt only when you have a concrete one ("unclear whether the rule lives in A or B"), never a percentage.
+
 ## Rules that always hold
 
-- Clusters may span repositories, because a cause often sits in something they share. An issue always goes to exactly one repository, and its text never carries evidence that belongs to another one.
+- Clusters may span repositories, because a cause often sits in something they share. Always match against the clusters and unassigned findings of **all** repositories, never only the one you were started in. An issue always goes to exactly one repository, the one that owns the cause (see "Who owns the cause"), and its text never carries evidence that belongs to another one.
 - Read and change findings only through the `agent-feedback-mcp` commands. Never edit `findings.jsonl` by hand.
 - Change `feedback.yaml` only after showing the diff and getting a yes, then run `agent-feedback-mcp check`.
 - Never create, comment on or close a GitHub issue without showing the final text first. Never close an issue.
@@ -19,15 +21,21 @@ Evaluate the findings, decide per cluster what happens, and leave nothing behind
 
 1. **Preconditions.** `agent-feedback-mcp --version` and `gh auth status` must work. Otherwise tell the user what is missing and stop; do not install anything. When the user has findings files that workflows collected elsewhere, merge them first with `agent-feedback-mcp import FILE` (or `-` for standard input); it skips known iterations.
 2. **Choose the scope.** Start with the repository of the working folder: `agent-feedback-mcp summary --repo "$PWD"` (an absolute folder path names its repository, also inside worktrees and subfolders).
-   - With open findings: continue with it. When the user wants causes across repositories, leave out `--repo` in the commands below.
+   - With open findings: continue with it. Matching and grouping in steps 4 and 5 still look at all repositories.
    - Without any: run `agent-feedback-mcp repos`, show the list, let the user pick one (name it by the `owner/name` shown), and continue with that repository only. If the list is empty, say there is nothing to review and stop.
    - Issues need a GitHub repository. If the repository's name has no `owner/`, it has no remote: review and dismiss are possible, issues are not; say so.
 3. **Overview.** Show `summary --repo REPO` in two or three lines: iterations, smooth rate, the top places and the `clusters:` line (watched, due, closest to due). Do not discuss watched clusters that are not due; name them only when the user asks (`clusters`). Note the `helped (keep as is)` list; no change may remove what is listed there.
-4. **Match, then cluster.** Run `clusters --repo REPO` and `findings --repo REPO --cluster none`.
+4. **Match, then cluster.** Run `clusters` (without `--repo`, so a cluster seen in another repository is matched too), `findings --repo REPO --cluster none`, and `findings --cluster none` to see whether the same cause shows up elsewhere.
    - First assign every unassigned finding that belongs to a watched cluster (`assign CLUSTER ID...`), judging by cause, not by spelling. Report it in one line ("3 findings assigned to ...") and take back what the user corrects.
    - Group the rest by cause, the same place is written in different ways, and rank the groups by count, then by worst consequence (`blocked` > `rework` > `extra-steps` > `noticed`).
-   - Present, one at a time, the clusters that are **due** (`due` in the list) and the new groups, most costly first: what happens, how often, the worst consequence, the evidence in your own words, the changes the agents proposed merged into one.
-5. **Decide per cluster.** Offer exactly these, with a recommendation:
+   - Present, one at a time, the clusters that are **due** (`due` in the list) and the new groups, most costly first: what happens, how often, in which repositories, the worst consequence, the evidence in your own words, the changes the agents proposed merged into one, then your recommendation (step 5).
+5. **Decide per cluster, then recommend one.** Choose by these rules and say which one applied:
+   - A cause that shows in two or more repositories, or whose file or rule sits in something they share, goes to the owner of that shared thing, not to the repositories that observed it.
+   - A `blocked` finding is an issue.
+   - A cause that was handled before (status `issue` or `exception`, or findings addressed with a note) and comes back means the handling did not hold: say so and recommend a stronger change, not the same one again.
+   - A one-off is a dismissal; not a one-off without a solution yet is watched.
+   - Among changes, prefer in this order: remove the cause, make the failure message or the check say what to do, document it. Documentation in `AGENTS.md` or another file that is loaded in every session comes last, because it grows what every session pays for; a failing hook that already says it clearly needs no documentation.
+   The possible outcomes are:
    - **Issue**: the cause can be fixed in the repository. Continue with "Create an issue", then `cluster set ID --status issue` (create the cluster first with `cluster new` when it is a new group).
    - **Exception**: the finding is known and accepted, for example a slow compile that is the price of the chosen language. Write one sentence of at most 160 characters in the form the agents read ("Do not suggest ..., decided because ..."), add it to `exceptions` (at most 10), then `address` the findings with a note naming the exception and `cluster set ID --status exception`.
    - **Dismiss**: a one-off, no action. `address` the findings with a note such as `dismissed`; they are purged later and the cause starts at zero if it comes back.
@@ -38,8 +46,16 @@ Evaluate the findings, decide per cluster what happens, and leave nothing behind
    - A kind names the lever to pull, a consequence the cost. Point out a kind that only restates a consequence.
    - Always validate with `check`.
 7. **Repository switch.** When the smooth rate is above 90% over at least 20 iterations and few findings are open, offer `repos: OWNER/NAME: enabled: false`.
-8. **Purge.** At the end offer `agent-feedback-mcp purge` and say what it deletes (the addressed findings and their notes, except the findings of watched clusters; clusters that are no longer watched; the iterations stay and the kinds stay counted). Run it only after a yes.
+8. **Purge.** At the end offer `agent-feedback-mcp purge` and say what it deletes: only findings addressed longer ago than `retention_days` (see `check`), with their notes, except the findings of watched clusters, and clusters that are no longer watched once they have no finding left. Nothing recent is lost, so the handling of a cause stays readable for the next review; the iterations stay and the kinds stay counted. Run it only after a yes.
 9. **Close.** Report what was done per cluster. For clusters with status `issue` or `exception`, `summary --since DAY` and `findings --since DAY --status all` show whether the problem came back after the change: say so.
+
+## Who owns the cause
+
+The issue goes where the change has to be made, which is not always where the finding was reported. Look it up instead of guessing:
+
+- The finding names a file, rule or command. If it is in the reporting repository (`git ls-files`, `rg`) it is theirs.
+- If it comes from a shared rule set, a governance import, a catalog or a tool that several repositories use, find the repository that holds it (the why MCP with `repo="all"`, or the names in the repository's `mise.toml` and imports). That repository owns the cause; the reporting ones are evidence of how often it hurts.
+- If you cannot tell, name the two candidates in the recommendation and ask which one.
 
 ## Create an issue
 

@@ -33,6 +33,8 @@ pub struct Finding {
     pub note: String,
     /// The id of the cluster the finding was assigned to.
     pub cluster: Option<String>,
+    /// When the finding was addressed, as `timestamp`; empty while it is open.
+    pub addressed_at: String,
 }
 
 /// A cause that recurs, with the number of distinct iterations at which it comes up for review.
@@ -43,6 +45,8 @@ pub struct Cluster {
     pub description: String,
     pub status: String,
     pub threshold: usize,
+    /// When the cluster was last written, as `timestamp`.
+    pub updated: String,
 }
 
 /// How often a kind was used by findings that `purge` has deleted since.
@@ -102,13 +106,21 @@ pub fn format_time(utc_seconds: i64) -> String {
     )
 }
 
+fn now_seconds() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
+}
+
 /// The current time in UTC.
 #[must_use]
 pub fn timestamp() -> String {
-    let seconds = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX));
-    format_time(seconds)
+    format_time(now_seconds())
+}
+
+/// The moment `days` days ago in UTC; a record is older than that when its time is not after it.
+fn days_ago(days: u32) -> String {
+    format_time(now_seconds() - i64::from(days) * 86_400)
 }
 
 fn text(value: &Value, key: &str) -> String {
@@ -155,6 +167,7 @@ fn iteration(record: &Value) -> Option<Iteration> {
                         addressed: false,
                         note: String::new(),
                         cluster: None,
+                        addressed_at: String::new(),
                     })
                     .collect()
             })
@@ -174,6 +187,7 @@ fn cluster(record: &Value) -> Cluster {
             .and_then(Value::as_u64)
             .and_then(|n| usize::try_from(n).ok())
             .unwrap_or(DEFAULT_THRESHOLD),
+        updated: text(record, "ts"),
     }
 }
 
@@ -199,7 +213,7 @@ fn tallies(record: &Value) -> Vec<Tally> {
 
 fn cluster_record(cluster: &Cluster) -> Value {
     json!({
-        "ts": timestamp(),
+        "ts": cluster.updated,
         "cluster": cluster.id,
         "title": cluster.title,
         "description": cluster.description,
@@ -267,7 +281,7 @@ impl Store {
 
     fn parse(&self, lines: &[String], report: bool) -> Dataset {
         let mut dataset = Dataset::default();
-        let mut addressed: HashMap<String, String> = HashMap::new();
+        let mut addressed: HashMap<String, (String, String)> = HashMap::new();
         let mut assigned: HashMap<String, String> = HashMap::new();
         for (number, line) in lines.iter().enumerate() {
             let Ok(record) = serde_json::from_str::<Value>(line) else {
@@ -281,9 +295,9 @@ impl Store {
                 continue;
             };
             if record.get("addressed").is_some() {
-                let note = text(&record, "note");
+                let (note, at) = (text(&record, "note"), text(&record, "ts"));
                 for id in strings(&record, "addressed") {
-                    addressed.insert(id, note.clone());
+                    addressed.insert(id, (note.clone(), at.clone()));
                 }
             } else if record.get("cluster").is_some() {
                 let cluster = cluster(&record);
@@ -307,9 +321,10 @@ impl Store {
             .iter_mut()
             .flat_map(|i| i.findings.iter_mut())
         {
-            if let Some(note) = addressed.get(&finding.id) {
+            if let Some((note, at)) = addressed.get(&finding.id) {
                 finding.addressed = true;
                 finding.note.clone_from(note);
+                finding.addressed_at.clone_from(at);
             }
             finding.cluster = assigned
                 .get(&finding.id)
@@ -379,6 +394,7 @@ impl Store {
             description: description.trim().to_string(),
             status: WATCHING.to_string(),
             threshold,
+            updated: timestamp(),
         };
         self.append(&cluster_record(&cluster))?;
         Ok(cluster.id)
@@ -410,37 +426,50 @@ impl Store {
         if let Some(threshold) = threshold {
             current.threshold = valid_threshold(threshold)?;
         }
+        current.updated = timestamp();
         self.append(&cluster_record(&current))
     }
 
-    /// Remove the addressed findings and the notes about them, except the findings of watched clusters, and the
-    /// clusters that are no longer watched. Iterations stay, so rates remain correct, and the kinds of the removed
+    /// Remove the findings that were addressed more than `retention_days` days ago and the notes about them, except
+    /// the findings of watched clusters, and the clusters that are no longer watched, have no finding left and were
+    /// not written within the retention period. Iterations stay, so rates remain correct, and the kinds of the removed
     /// findings are counted in a tally. Returns how many findings were removed.
-    pub fn purge_addressed(&self) -> Result<usize> {
+    pub fn purge_addressed(&self, retention_days: u32) -> Result<usize> {
         let lines = self.lines()?;
         let dataset = self.parse(&lines, false);
-        let watched: Vec<&Cluster> = dataset
+        let cutoff = days_ago(retention_days);
+        let findings: Vec<&Finding> = dataset
+            .iterations
+            .iter()
+            .flat_map(|i| &i.findings)
+            .collect();
+        let in_watched_cluster = |f: &Finding| {
+            dataset
+                .clusters
+                .iter()
+                .any(|c| c.status == WATCHING && f.cluster.as_deref() == Some(c.id.as_str()))
+        };
+        let purged: HashSet<&str> = findings
+            .iter()
+            .filter(|f| f.addressed && f.addressed_at <= cutoff && !in_watched_cluster(f))
+            .map(|f| f.id.as_str())
+            .collect();
+        let known: HashSet<&str> = findings.iter().map(|f| f.id.as_str()).collect();
+        let members_of = |cluster: &Cluster| -> Vec<&str> {
+            findings
+                .iter()
+                .filter(|f| f.cluster.as_deref() == Some(cluster.id.as_str()))
+                .map(|f| f.id.as_str())
+                .filter(|id| !purged.contains(id))
+                .collect()
+        };
+        let retained: Vec<(&Cluster, Vec<&str>)> = dataset
             .clusters
             .iter()
-            .filter(|c| c.status == WATCHING)
-            .collect();
-        let kept_ids: HashSet<&str> = dataset
-            .iterations
-            .iter()
-            .flat_map(|i| &i.findings)
-            .filter(|f| {
-                f.cluster
-                    .as_ref()
-                    .is_some_and(|id| watched.iter().any(|c| &c.id == id))
+            .map(|c| (c, members_of(c)))
+            .filter(|(c, members)| {
+                c.status == WATCHING || !members.is_empty() || c.updated > cutoff
             })
-            .map(|f| f.id.as_str())
-            .collect();
-        let purged: HashSet<&str> = dataset
-            .iterations
-            .iter()
-            .flat_map(|i| &i.findings)
-            .filter(|f| f.addressed && !kept_ids.contains(f.id.as_str()))
-            .map(|f| f.id.as_str())
             .collect();
         let mut removed = 0;
         let mut counted: BTreeMap<(String, String), (usize, String)> = BTreeMap::new();
@@ -457,7 +486,7 @@ impl Store {
             if record.get("addressed").is_some() {
                 let remaining: Vec<String> = strings(&record, "addressed")
                     .into_iter()
-                    .filter(|id| kept_ids.contains(id.as_str()))
+                    .filter(|id| known.contains(id.as_str()) && !purged.contains(id.as_str()))
                     .collect();
                 if !remaining.is_empty() {
                     record["addressed"] = json!(remaining);
@@ -496,15 +525,8 @@ impl Store {
                 &json!({"ts": timestamp(), "tally": {"repo": repo, "kinds": kinds}}).to_string(),
             );
         }
-        for cluster in watched {
+        for (cluster, members) in &retained {
             keep_line(&cluster_record(cluster).to_string());
-            let members: Vec<&str> = dataset
-                .iterations
-                .iter()
-                .flat_map(|i| &i.findings)
-                .filter(|f| f.cluster.as_deref() == Some(cluster.id.as_str()))
-                .map(|f| f.id.as_str())
-                .collect();
             if !members.is_empty() {
                 keep_line(
                     &json!({"ts": timestamp(), "assign": cluster.id, "findings": members})

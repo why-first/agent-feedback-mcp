@@ -73,9 +73,9 @@ fn purge_removes_addressed_findings_and_keeps_every_iteration() {
     let fixture = Fixture::new();
     let ids = two_iterations(&fixture);
     let store = fixture.store();
-    assert_eq!(store.purge_addressed().unwrap(), 0);
+    assert_eq!(store.purge_addressed(0).unwrap(), 0);
     store.address(&[ids[0].clone()], None).unwrap();
-    assert_eq!(store.purge_addressed().unwrap(), 1);
+    assert_eq!(store.purge_addressed(0).unwrap(), 1);
     let dataset = store.load().unwrap();
     assert_eq!(dataset.iterations.len(), 2);
     assert_eq!(dataset.iterations[0].findings.len(), 1);
@@ -84,7 +84,7 @@ fn purge_removes_addressed_findings_and_keeps_every_iteration() {
     let text = fs::read_to_string(fixture.data().join("findings.jsonl")).unwrap();
     assert!(!text.contains("addressed") && text.lines().count() == 3);
     assert!(!fixture.data().join("findings.jsonl.tmp").exists());
-    assert_eq!(Fixture::new().store().purge_addressed().unwrap(), 0);
+    assert_eq!(Fixture::new().store().purge_addressed(0).unwrap(), 0);
 }
 
 // @verifies REQ-0012
@@ -184,14 +184,14 @@ fn purge_keeps_the_findings_of_watched_clusters_and_drops_other_clusters() {
     store.assign(&closed, &ids[1..]).unwrap();
     store.update_cluster(&closed, Some("closed"), None).unwrap();
     store.address(&ids, Some("note")).unwrap();
-    assert_eq!(store.purge_addressed().unwrap(), 1);
+    assert_eq!(store.purge_addressed(0).unwrap(), 1);
     let dataset = store.load().unwrap();
     assert_eq!(dataset.clusters.len(), 1);
     let kept = &dataset.iterations[0].findings;
     assert_eq!(kept.len(), 1);
     assert!(kept[0].addressed && kept[0].note == "note");
     assert_eq!(kept[0].cluster.as_deref(), Some(watched.as_str()));
-    assert_eq!(store.purge_addressed().unwrap(), 0);
+    assert_eq!(store.purge_addressed(0).unwrap(), 0);
     assert_eq!(store.load().unwrap().iterations[0].findings.len(), 1);
 }
 
@@ -203,7 +203,7 @@ fn purge_tallies_the_kinds_of_the_deleted_findings() {
     let ids = two_iterations(&fixture);
     let store = fixture.store();
     store.address(&ids, None).unwrap();
-    store.purge_addressed().unwrap();
+    store.purge_addressed(0).unwrap();
     let tally = store.load().unwrap().tally;
     let count = |kind: &str| tally.iter().find(|t| t.kind == kind).map(|t| t.count);
     assert_eq!(
@@ -275,4 +275,49 @@ fn the_environment_variable_chooses_the_directory() {
             .join(".agent-feedback-mcp/data/findings.jsonl")
             .exists()
     );
+}
+
+fn address_long_ago(fixture: &Fixture, ids: &[String]) {
+    fixture
+        .store()
+        .append(&json!({"ts": "2020-01-01T00:00:00Z", "addressed": ids, "note": "issue 7"}))
+        .unwrap();
+}
+
+// @verifies REQ-0028
+#[test]
+fn purge_keeps_a_finding_until_its_retention_period_has_passed() {
+    let fixture = Fixture::new();
+    let ids = two_iterations(&fixture);
+    let store = fixture.store();
+    store.address(&ids[..1], Some("recent")).unwrap();
+    address_long_ago(&fixture, &ids[1..]);
+    assert_eq!(store.purge_addressed(365).unwrap(), 1);
+    let findings = &store.load().unwrap().iterations;
+    let left: Vec<_> = findings.iter().flat_map(|i| &i.findings).collect();
+    assert_eq!(left.len(), 1);
+    assert!(left[0].addressed && left[0].note == "recent");
+    assert_eq!(store.purge_addressed(365).unwrap(), 0);
+    assert_eq!(store.purge_addressed(0).unwrap(), 1);
+}
+
+// @verifies REQ-0028
+#[test]
+fn purge_keeps_a_cluster_with_findings_or_written_within_the_period() {
+    let fixture = Fixture::new();
+    let ids = two_iterations(&fixture);
+    let store = fixture.store();
+    let handled = store.create_cluster("handled", "was fixed", None).unwrap();
+    store.assign(&handled, &ids[..1]).unwrap();
+    store.update_cluster(&handled, Some("issue"), None).unwrap();
+    store.address(&ids[..1], Some("issue 7")).unwrap();
+    assert_eq!(store.purge_addressed(365).unwrap(), 0);
+    let dataset = store.load().unwrap();
+    assert_eq!(dataset.clusters.len(), 1);
+    assert_eq!(
+        dataset.iterations[0].findings[0].cluster.as_deref(),
+        Some(handled.as_str())
+    );
+    assert_eq!(store.purge_addressed(0).unwrap(), 1);
+    assert_eq!(store.load().unwrap().clusters.len(), 0);
 }

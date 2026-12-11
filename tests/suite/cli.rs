@@ -146,7 +146,7 @@ fn the_check_reports_what_the_configuration_holds() {
     let text = cli::check(&config, Path::new("/nonexistent/feedback.yaml"));
     assert_eq!(
         text,
-        "configuration ok: /nonexistent/feedback.yaml (no file, defaults in use)\nenabled: true\nkinds: 6 and other\nexceptions: 1\nrepository overrides: 1\n"
+        "configuration ok: /nonexistent/feedback.yaml (no file, defaults in use)\nenabled: true\nkinds: 6 and other\nexceptions: 1\nretention: 365 days\nrepository overrides: 1\n"
     );
 }
 
@@ -462,7 +462,7 @@ fn kinds_are_counted_with_purged_findings_and_unused_ones_show() {
     assert!(before.contains(&format!("  tool-gap | 1 | 25% | {today}\n")));
     assert!(before.contains("  other | 0 | 0% | never\n"));
     fixture.store().address(&ids, None).unwrap();
-    fixture.store().purge_addressed().unwrap();
+    fixture.store().purge_addressed(0).unwrap();
     assert_eq!(kinds(&[]), before);
     assert!(kinds(&["--repo", "beta"]).contains("  late-failure | 1 | 100% |"));
     assert!(kinds(&["--repo", "beta"]).contains("  tool-gap | 0 | 0% | never\n"));
