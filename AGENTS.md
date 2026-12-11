@@ -15,12 +15,9 @@
 - Agents see exactly one tool, `submit`; the `submit` subcommand is the same function for scripts and adds no tool. Everything that evaluates or maintains findings is a subcommand of the executable, not a tool: every tool costs tokens in every session of every agent.
 - Exceptions are advice to the agent in the instructions. The server never drops a finding because of its text.
 - Keep the repository free of personal paths, names and private repository details. Use generic placeholders in examples.
-- Add a dependency only after the owner confirms it. The set is small on purpose: no async runtime, no MCP SDK, no serde, no regular-expression crate.
+- The dependency set is small on purpose: no async runtime, no MCP SDK, no serde, no regular-expression crate.
 
 ## Validation
 
-- Run `mise install` and `mise run setup`, then `mise exec -- please sync --yes` to install the Git hooks. Keep the hooks enabled.
-- Run focused tests for the code you change (`cargo test --locked <filter>`) and `mise run format` before committing; the pre-push hook runs the full suite. After a change to the commands or to the stored format, run `mise run build` and `python3 tools/smoke.py`; the pre-push hook runs both.
+- Run focused tests with `cargo test --locked <filter>`.
 - The format of the summary, the list of findings and every other answer is relied on by skills and the smoke test: keep it, or change it together with them.
-- Renovate owns every pin, including the governor, the ruleset imports and the Rust toolchain.
-- Releases run on the shared machinery of repository-catalog. Never tag, publish or start the release workflow without the owner's explicit instruction.
