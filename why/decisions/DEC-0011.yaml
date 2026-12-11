@@ -1,0 +1,8 @@
+id: DEC-0011
+name: Significance Is Taught in the Instructions, Not Asked for in a Field
+context: >-
+  Findings that the review dismisses are noise, and the dismissals collected so far are dominated by findings that cost no real effort and by blockers that had been resolved since. A field such as recurs, in which the agent says whether a finding will come back, would sort them for the review, but it adds to every submission and agents tend to answer yes. A filter in the server was ruled out by DEC-0003.
+decision: >-
+  The instructions explain the purpose of the feedback and what is worth reporting, in a short paragraph: a person decides what to change in documents, rules or tools; report what the next agent in the repository would likely hit too; do not report own slips, problems of the machine or of the user's setup, or what cost no real effort unless it shows a wrong document or rule. The consequence noticed and the smooth iteration stay. Whether it works is read from the share of findings that the review dismisses, and the setup fingerprint of DEC-0010 tells iterations before and after the change apart.
+rationale: >-
+  The agent is the only one who knows at the moment of writing whether something was a slip or a trait of the repository, and a few lines of purpose cost less than a field in every call and less than reviewing noise. The risk is that agents report too little, which the rate of smooth iterations and the fingerprint make visible instead of hiding it.

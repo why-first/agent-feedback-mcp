@@ -2,5 +2,5 @@ id: REQ-0014
 name: Findings Can Be Listed
 area: evaluation
 description: >-
-  Findings can be listed with their ids and details, filtered by repository, status, kind and place, and an unknown option or value is refused.
-rationale: Deciding on a change needs the evidence behind a ranked place, and addressing a finding needs its id.
+  Findings can be listed with their ids and details, filtered by repository, status, kind and place, and with the option --brief as one line each with the id, the repository, the consequence, the kind, the place, the first 90 characters of the evidence and the cluster, and an unknown option or value is refused, as is --brief together with --json.
+rationale: Deciding on a change needs the evidence behind a ranked place, addressing a finding needs its id, and sorting a long list should not need every piece of evidence.

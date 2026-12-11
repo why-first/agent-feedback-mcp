@@ -171,7 +171,7 @@ The commands read the findings of every repository unless you narrow them with `
 
 ```bash
 agent-feedback-mcp summary [--repo NAME|PATH] [--since DAY]
-agent-feedback-mcp findings [--repo NAME|PATH] [--since DAY] [--status open|addressed|all] [--kind KIND] [--where TEXT] [--cluster ID|none] [--json]
+agent-feedback-mcp findings [--repo NAME|PATH] [--since DAY] [--status open|addressed|all] [--kind KIND] [--where TEXT] [--cluster ID|none] [--brief|--json]
 agent-feedback-mcp kinds [--repo NAME|PATH] [--json]
 agent-feedback-mcp repos
 agent-feedback-mcp clusters [--repo NAME|PATH] [--status watching|issue|exception|closed|all] [--json]
@@ -203,7 +203,7 @@ helped (keep as is): count | what
 The commands that change something take finding ids from `findings`, which prints one first line per finding with its id, for example `483b1d381.1 | example-org/app | 2026-12-09 | #12 | open`. Cluster ids look like `c1`.
 
 - `summary` shows how many iterations there were and how many were smooth, then ranks the places that caused open findings by count and worst consequence, with their kinds. The top of that list is the first thing to change. It also lists what helped, which should survive a cleanup, and names the watched clusters in one line.
-- `findings` lists the findings with their ids, evidence and proposed change, and the note of an addressed one. It shows open ones unless you ask for others.
+- `findings` lists the findings with their ids, evidence and proposed change, and the note of an addressed one. It shows open ones unless you ask for others. With `--brief` it prints one line per finding (id, repository, consequence, kind, place, the start of the evidence and the cluster), which is enough to sort a long list before you read the evidence of the findings that matter. `--brief` and `--json` cannot be combined.
 - `kinds` shows how often each kind was chosen, with the share and the day of last use, purged findings included. It shows whether `other` is overused and which kinds nobody chooses.
 - `repos` lists the repositories that have open findings, the most affected first.
 
@@ -269,7 +269,7 @@ An iteration is named by the repository's origin remote, so the findings of a jo
 
 ## The review skill
 
-[`skills/feedback-review`](skills/feedback-review/SKILL.md) evaluates the findings in a dialog. It starts in one repository but always matches against the clusters and findings of all of them, so a cause that sits in something shared is noticed. It first assigns new findings to the clusters you already watch, then clusters the rest, and for each cluster that is due it puts one recommendation with one reason to you, which you confirm or change: a GitHub issue in the repository that owns the cause, an exception, a dismissal, or watching it until it recurs often enough to be due. Watched clusters below their threshold are not discussed again. It also proposes changes to the kinds and the exceptions of `feedback.yaml` from the counts of `kinds`, and merges findings files that your workflows collected elsewhere with `import`. An issue contains only what is in the repository: no paths outside it, no customer names and no secrets, not even the names of environment variables. Copy or link the folder into the skills folder of your agent, for example `~/.claude/skills/`.
+[`skills/feedback-review`](skills/feedback-review/SKILL.md) evaluates the findings in a dialog. It starts in one repository but always matches against the clusters and findings of all of them, so a cause that sits in something shared is noticed. It first assigns new findings to the clusters you already watch, offers the findings that look like noise (`noticed`, single, in no cluster) as one block to dismiss, suggests an exception for the agents when a group resembles earlier dismissals, then clusters the rest, and for each cluster that is due it puts one recommendation with one reason to you, which you confirm or change: a GitHub issue in the repository that owns the cause, an exception, a dismissal, or watching it until it recurs often enough to be due. Watched clusters below their threshold are not discussed again. It also proposes changes to the kinds and the exceptions of `feedback.yaml` from the counts of `kinds`, and merges findings files that your workflows collected elsewhere with `import`. An issue contains only what is in the repository: no paths outside it, no customer names and no secrets, not even the names of environment variables. Copy or link the folder into the skills folder of your agent, for example `~/.claude/skills/`.
 
 ## Privacy
 

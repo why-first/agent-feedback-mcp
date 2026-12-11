@@ -11,4 +11,9 @@ do not call it again in this session.
 WHAT: observed events with evidence, not impressions: what you read twice, retried, redid or waited for, and where
 the cause sits. At most 5 findings, most costly first. Name the cause in `where`, the file, rule or tool that has to
 change, not the command during which you noticed it: findings are counted by it.
+
+WHY: a person reviews what you report and decides what to change in the repository's documents, rules or tools.
+Report a finding only if the next agent working in this repository would likely hit it too. Do not report a slip of
+your own that no document could have prevented, a problem of the machine or the user's setup rather than of the
+repository, or something that cost no real effort (`noticed`) unless it shows a document or rule that is wrong.
 {EXCEPTIONS}

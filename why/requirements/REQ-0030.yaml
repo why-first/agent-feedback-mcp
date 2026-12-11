@@ -1,0 +1,8 @@
+id: REQ-0030
+name: Instructions Say Why Feedback Is Wanted and What Is Worth Reporting
+area: submission
+description: >-
+  The instructions of the server tell the agent that a person reviews what it reports and decides what to change in the repository's documents, rules or tools, that a finding is worth reporting only when the next agent working in the repository would likely hit it too, and that it should not report a slip of its own that no document could have prevented, a problem of the machine or the setup of the user rather than of the repository, or something that cost no real effort unless it shows a document or rule that is wrong; a smooth iteration is still reported.
+rationale: Feedback that is dismissed as noise costs the agent tokens when it is written and the reviewer time when it is read, and an agent that knows what the feedback is for can tell a significant finding from noise before it submits.
+decisions:
+- DEC-0011

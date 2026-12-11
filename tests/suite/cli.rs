@@ -762,3 +762,76 @@ fn a_handled_cluster_names_the_findings_since_the_change_that_no_cluster_has_tak
         "{listing}"
     );
 }
+
+// @verifies REQ-0014
+#[test]
+fn findings_can_be_listed_one_line_each_for_sorting() {
+    let fixture = Fixture::new();
+    filled(&fixture);
+    let dataset = fixture.store().load().unwrap();
+    let ids = open_ids(&fixture);
+    fixture
+        .store()
+        .assign(
+            &fixture.store().create_cluster("c", "about", None).unwrap(),
+            &ids[..1],
+        )
+        .unwrap();
+    let dataset_with_cluster = fixture.store().load().unwrap();
+    let brief = cli::findings_brief(&dataset_with_cluster, &Filter::parse(&[]).unwrap());
+    let lines: Vec<&str> = brief.lines().collect();
+    assert_eq!(lines.len(), 4, "{brief}");
+    assert_eq!(
+        lines[0],
+        format!(
+            "{} | example-org/alpha | rework | stale-context | AGENTS.md | the documented command no longer exists | c1",
+            ids[0]
+        )
+    );
+    assert!(lines[1].starts_with(&format!(
+        "{} | example-org/alpha | extra-steps | missing-context |",
+        ids[1]
+    )));
+    assert!(!lines[1].ends_with("| c1"));
+    assert_eq!(
+        cli::findings_brief(
+            &dataset,
+            &Filter::parse(&args(&["--kind", "nope"])).unwrap()
+        ),
+        "no findings\n"
+    );
+    let long = "word ".repeat(40);
+    fixture
+        .store()
+        .append(
+            &json!({"id": "long", "ts": "2026-02-01T10:00:00Z", "repo": "demo", "ref": "#1",
+            "smooth": false, "findings": [{"id": "long.1", "kind": "late-failure", "where": "gate",
+            "consequence": "rework", "evidence": long, "change": "c"}]}),
+        )
+        .unwrap();
+    let cut = cli::findings_brief(
+        &fixture.store().load().unwrap(),
+        &Filter::parse(&args(&["--repo", "demo"])).unwrap(),
+    );
+    assert!(cut.trim_end().ends_with("..."), "{cut}");
+    assert!(cut.len() < 160, "{cut}");
+}
+
+// @verifies REQ-0014
+#[test]
+fn brief_and_json_cannot_be_combined() {
+    let fixture = Fixture::new();
+    filled(&fixture);
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_agent-feedback-mcp"))
+        .args(["findings", "--brief", "--json"])
+        .env(
+            "AGENT_FEEDBACK_MCP_HOME",
+            fixture.dir.path().join("data").parent().unwrap(),
+        )
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("--brief and --json cannot be combined")
+    );
+}

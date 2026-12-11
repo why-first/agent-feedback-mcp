@@ -255,3 +255,20 @@ fn an_iteration_records_the_version_and_a_fingerprint_of_the_kinds_and_exception
     assert_ne!(setups[0], setups[3]);
     assert_ne!(setups[2], setups[3]);
 }
+
+// @verifies REQ-0030
+#[test]
+fn the_instructions_say_why_feedback_is_wanted_and_what_is_not_worth_reporting() {
+    let fixture = Fixture::new();
+    let plain = fixture.server(DEFAULTS).instructions();
+    for part in [
+        "WHY: a person reviews what you report",
+        "the next agent working in this repository would likely hit it too",
+        "a slip of\nyour own that no document could have prevented",
+        "the machine or the user's setup",
+        "(`noticed`) unless it shows a document or rule that is wrong",
+        "smooth=true is data too",
+    ] {
+        assert!(plain.contains(part), "{part}");
+    }
+}

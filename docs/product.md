@@ -29,7 +29,7 @@ Everything is local: one executable, no network port, no write access to any rep
 
 | When | What the agent gets |
 |---|---|
-| Session start | The **instructions**: when to report, what a finding is, and the configured **exceptions** (topics it must not report). |
+| Session start | The **instructions**: when to report, what a finding is, why a person wants it and what is not worth reporting, and the configured **exceptions** (topics it must not report). |
 | Tool list | One tool, `submit`. Its description carries the configured **kinds**, and the `kind` field is an enum of them. |
 
 There is exactly one tool on purpose: every tool costs tokens in every session of every agent. Everything that evaluates findings is a command for you and the skill, never a tool for agents.
@@ -106,7 +106,7 @@ flowchart TD
     scope -- no --> pick["repos: you pick one with findings"] --> overview
     overview["Overview: summary, helped list, clusters line"] --> match
     match["Match: clusters of all repositories, handled ones included, against the unassigned findings of all repositories"] --> assign
-    assign["Assign findings to known clusters, say so in one line"] --> group
+    assign["Assign findings to known clusters, say so in one line"] --> noise["Noise first: one block of noticed singletons, one yes"] --> group
     group["Group the rest by cause, rank by count and worst consequence"] --> more{"A due cluster or new group left?"}
     more -- yes --> rec["Present it and recommend one action with one reason"]
     rec --> answer{"Your answer"}
@@ -127,7 +127,8 @@ For each cluster the skill comes to one conclusion and puts it to you with one r
 | Situation | Recommendation |
 |---|---|
 | The cause shows in two or more repositories, or its file or rule lives in something shared | Issue in the repository that owns it, found by lookup, not in the repositories that observed it |
-| A `blocked` finding | Issue |
+| A `blocked` finding that still stands (a resolved blocker is dismissed) | Issue |
+| A group that resembles two or more earlier dismissals | Exception for the agents, so the reports stop |
 | A handled cause comes back (`recurrence: returned`) | The handling did not hold: a stronger change, not the same again |
 | Accepted trade-off, decided elsewhere | Exception for the agents in `feedback.yaml` |
 | A one-off | Dismiss |
@@ -210,6 +211,8 @@ Creating or commenting on an issue (with the final text shown), every change to 
 | [DEC-0007](../why/decisions/DEC-0007.yaml) | Listings offer a JSON document with stable keys. |
 | [DEC-0008](../why/decisions/DEC-0008.yaml) | Purge keeps findings for a retention period. |
 | [DEC-0009](../why/decisions/DEC-0009.yaml) | A handled cause is judged by its return, not by a verdict. |
+| [DEC-0010](../why/decisions/DEC-0010.yaml) | Every iteration records the version and the setup it was collected under. |
+| [DEC-0011](../why/decisions/DEC-0011.yaml) | Significance is taught in the instructions, not asked for in a field. |
 
 ## Known limits
 

@@ -812,6 +812,43 @@ pub fn findings(dataset: &Dataset, filter: &Filter) -> String {
     }
 }
 
+const BRIEF_EVIDENCE_CHARS: usize = 90;
+
+/// The findings that match the filter, one line each: id, repository, consequence, kind, place, the start of the
+/// evidence and the cluster, for sorting a long list before reading the evidence of the ones that matter.
+#[must_use]
+pub fn findings_brief(dataset: &Dataset, filter: &Filter) -> String {
+    let mut out = String::new();
+    for (iteration, finding) in selected(dataset, filter) {
+        let evidence: String = finding
+            .evidence
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        let cut: String = evidence.chars().take(BRIEF_EVIDENCE_CHARS).collect();
+        let _ = write!(
+            out,
+            "{} | {} | {} | {} | {} | {}{}",
+            finding.id,
+            iteration.repo,
+            finding.consequence,
+            finding.kind,
+            finding.place,
+            cut,
+            if cut == evidence { "" } else { "..." }
+        );
+        if let Some(cluster) = &finding.cluster {
+            let _ = write!(out, " | {cluster}");
+        }
+        out.push('\n');
+    }
+    if out.is_empty() {
+        "no findings\n".to_string()
+    } else {
+        out
+    }
+}
+
 /// The findings that match the filter as a JSON array, one object each.
 #[must_use]
 pub fn findings_json(dataset: &Dataset, filter: &Filter) -> String {
@@ -841,6 +878,14 @@ fn document(value: &Value) -> String {
         "{}\n",
         serde_json::to_string_pretty(value).unwrap_or_default()
     )
+}
+
+/// `--brief` anywhere in the arguments of `findings`, and the other arguments.
+#[must_use]
+pub fn brief_flag(args: &[String]) -> (Vec<String>, bool) {
+    let rest: Vec<String> = args.iter().filter(|a| *a != "--brief").cloned().collect();
+    let brief = rest.len() != args.len();
+    (rest, brief)
 }
 
 /// `--json` anywhere in the arguments of a listing, and the other arguments.
