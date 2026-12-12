@@ -1,6 +1,6 @@
 ---
-name: feedback-review
-description: Reviews the findings that coding agents collected with the agent-feedback MCP for one repository, in a dialog. Clusters them, keeps recurring causes as watched clusters with a threshold, turns each cluster into a GitHub issue, an exception or a dismissal, and maintains the kinds and exceptions of feedback.yaml. Use when the user asks to review or evaluate agent feedback, or types /feedback-review.
+name: agent-feedback-review
+description: Reviews the findings that coding agents collected with the agent-feedback MCP for one repository, in a dialog. Clusters them, keeps recurring causes as watched clusters with a threshold, turns each cluster into a GitHub issue, an exception or a dismissal, and maintains the kinds and exceptions of feedback.yaml. Use when the user asks to review or evaluate agent feedback, or types /agent-feedback-review.
 ---
 
 # Feedback review

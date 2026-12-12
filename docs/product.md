@@ -96,11 +96,11 @@ Scripts and CI jobs call `agent-feedback-mcp submit` with the same JSON on stand
 
 ## 2. You handle the feedback
 
-You start the dialog with `/feedback-review`. The skill reads and changes findings only through the commands of the executable, and nothing outward-facing happens without your explicit yes.
+You start the dialog with `/agent-feedback-review`. The skill reads and changes findings only through the commands of the executable, and nothing outward-facing happens without your explicit yes.
 
 ```mermaid
 flowchart TD
-    start(["/feedback-review"]) --> pre["Preconditions: executable, gh login, merge collected files with import"]
+    start(["/agent-feedback-review"]) --> pre["Preconditions: executable, gh login, merge collected files with import"]
     pre --> scope{"Open findings in the current repository?"}
     scope -- yes --> overview
     scope -- no --> pick["repos: you pick one with findings"] --> overview
@@ -195,7 +195,7 @@ Creating or commenting on an issue (with the final text shown), every change to 
 |---|---|
 | Executable, server and commands | `src/` (`mcp.rs` protocol, `tools.rs` submit, `store.rs` file, `cli.rs` commands, `config.rs`) |
 | Text agents read | `src/resources/instructions.txt`, `src/resources/tools.json` |
-| Review skill | [`skills/feedback-review/SKILL.md`](../skills/feedback-review/SKILL.md) |
+| Review skill | [`skills/agent-feedback-review/SKILL.md`](../skills/agent-feedback-review/SKILL.md) |
 | Your configuration and data | `feedback.yaml` and `data/findings.jsonl` in the data directory |
 | Why the product is as it is | [`why/`](../why/README.md): requirements (`REQ`), decisions (`DEC`), components (`COMP`) |
 
