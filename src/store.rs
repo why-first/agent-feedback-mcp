@@ -1,7 +1,7 @@
-//! The collected findings: one append-only JSON Lines file in the local data directory.
+//! The collected findings: one JSON Lines file in the local data directory.
 //!
 //! A line is an iteration with its findings, a note that findings are addressed, a cluster, an assignment of findings
-//! to a cluster, or the tally of purged findings by kind. Only `purge` rewrites the file.
+//! to a cluster, or the tally of purged findings by kind. Only `address` can rewrite the file.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::{self, OpenOptions};
@@ -49,7 +49,7 @@ pub struct Cluster {
     pub updated: String,
 }
 
-/// How often a kind was used by findings that `purge` has deleted since.
+/// How often a kind was used by findings that have since been deleted.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tally {
     pub repo: String,
@@ -339,15 +339,21 @@ impl Store {
         dataset
     }
 
-    /// Mark findings as addressed, with an optional note; every id must exist.
-    pub fn address(&self, ids: &[String], note: Option<&str>) -> Result<()> {
+    /// Mark known findings as addressed with an optional note, then return how many expired findings were removed.
+    pub fn address(
+        &self,
+        ids: &[String],
+        note: Option<&str>,
+        retention_days: u32,
+    ) -> Result<usize> {
         let dataset = self.load()?;
         require_known(&dataset, ids)?;
         let mut record = json!({"ts": timestamp(), "addressed": ids});
         if let Some(note) = note {
             record["note"] = json!(note);
         }
-        self.append(&record)
+        self.append(&record)?;
+        self.purge_addressed(retention_days)
     }
 
     /// Append the iterations of a findings file whose ids are not known yet. Returns how many were imported, how many
@@ -439,7 +445,7 @@ impl Store {
     /// the findings of watched clusters, and the clusters that are no longer watched, have no finding left and were
     /// not written within the retention period. Iterations stay, so rates remain correct, and the kinds of the removed
     /// findings are counted in a tally. Returns how many findings were removed.
-    pub fn purge_addressed(&self, retention_days: u32) -> Result<usize> {
+    fn purge_addressed(&self, retention_days: u32) -> Result<usize> {
         let lines = self.lines()?;
         let dataset = self.parse(&lines, false);
         let cutoff = days_ago(retention_days);
@@ -476,6 +482,9 @@ impl Store {
                 c.status == WATCHING || !members.is_empty() || c.updated > cutoff
             })
             .collect();
+        if purged.is_empty() && retained.len() == dataset.clusters.len() {
+            return Ok(0);
+        }
         let mut removed = 0;
         let mut counted: BTreeMap<(String, String), (usize, String)> = BTreeMap::new();
         let mut kept = String::new();
@@ -539,12 +548,10 @@ impl Store {
                 );
             }
         }
-        if removed > 0 || lines.len() != kept.lines().count() {
-            let temporary = self.dir.join(format!("{FILE}.tmp"));
-            fs::write(&temporary, kept)
-                .and_then(|()| fs::rename(&temporary, self.path()))
-                .with_context(|| format!("cannot rewrite {}", self.path().display()))?;
-        }
+        let temporary = self.dir.join(format!("{FILE}.tmp"));
+        fs::write(&temporary, kept)
+            .and_then(|()| fs::rename(&temporary, self.path()))
+            .with_context(|| format!("cannot rewrite {}", self.path().display()))?;
         Ok(removed)
     }
 }

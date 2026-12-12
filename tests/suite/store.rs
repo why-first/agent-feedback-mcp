@@ -1,5 +1,6 @@
 use std::fs;
 
+use agent_feedback_mcp::config::DEFAULT_RETENTION_DAYS;
 use serde_json::json;
 
 use crate::support::{Fixture, finding, submit};
@@ -59,9 +60,13 @@ fn addressed_findings_are_marked_and_unknown_ids_are_refused() {
     let fixture = Fixture::new();
     let ids = two_iterations(&fixture);
     let store = fixture.store();
-    let error = store.address(&["nope.1".to_string()], None).unwrap_err();
+    let error = store
+        .address(&["nope.1".to_string()], None, DEFAULT_RETENTION_DAYS)
+        .unwrap_err();
     assert!(error.to_string().contains("unknown finding id: nope.1"));
-    store.address(&[ids[0].clone()], None).unwrap();
+    store
+        .address(&ids[..1], None, DEFAULT_RETENTION_DAYS)
+        .unwrap();
     let dataset = store.load().unwrap();
     assert!(dataset.iterations[0].findings[0].addressed);
     assert!(!dataset.iterations[0].findings[1].addressed);
@@ -69,13 +74,11 @@ fn addressed_findings_are_marked_and_unknown_ids_are_refused() {
 
 // @verifies REQ-0012
 #[test]
-fn purge_removes_addressed_findings_and_keeps_every_iteration() {
+fn address_removes_expired_findings_and_keeps_every_iteration() {
     let fixture = Fixture::new();
     let ids = two_iterations(&fixture);
     let store = fixture.store();
-    assert_eq!(store.purge_addressed(0).unwrap(), 0);
-    store.address(&[ids[0].clone()], None).unwrap();
-    assert_eq!(store.purge_addressed(0).unwrap(), 1);
+    assert_eq!(store.address(&ids[..1], None, 0).unwrap(), 1);
     let dataset = store.load().unwrap();
     assert_eq!(dataset.iterations.len(), 2);
     assert_eq!(dataset.iterations[0].findings.len(), 1);
@@ -84,26 +87,25 @@ fn purge_removes_addressed_findings_and_keeps_every_iteration() {
     let text = fs::read_to_string(fixture.data().join("findings.jsonl")).unwrap();
     assert!(!text.contains("addressed") && text.lines().count() == 3);
     assert!(!fixture.data().join("findings.jsonl.tmp").exists());
-    assert_eq!(Fixture::new().store().purge_addressed(0).unwrap(), 0);
 }
 
 // @verifies REQ-0012
 #[test]
-fn purge_with_an_argument_deletes_nothing() {
+fn address_only_appends_when_no_findings_or_clusters_are_due() {
     let fixture = Fixture::new();
     let ids = two_iterations(&fixture);
-    fixture.store().address(&ids[..1], None).unwrap();
+    let store = fixture.store();
+    let watched = watched_cluster(&fixture, &ids[..1]);
+    store.update_cluster(&watched, None, Some(12)).unwrap();
     let file = fixture.data().join("findings.jsonl");
     let before = fs::read_to_string(&file).unwrap();
-    for (argument, code) in [("--help", 0), ("-h", 0), ("--force", 2), ("x", 2)] {
-        let output = std::process::Command::new(env!("CARGO_BIN_EXE_agent-feedback-mcp"))
-            .args(["purge", argument])
-            .env("AGENT_FEEDBACK_MCP_HOME", fixture.dir.path())
-            .output()
-            .unwrap();
-        assert_eq!(output.status.code(), Some(code), "{argument}");
-        assert_eq!(fs::read_to_string(&file).unwrap(), before, "{argument}");
-    }
+    assert_eq!(store.address(&ids[..1], Some("recent"), 0).unwrap(), 0);
+    let after = fs::read_to_string(&file).unwrap();
+    let appended = after.strip_prefix(&before).unwrap();
+    assert_eq!(appended.lines().count(), 1);
+    let record: serde_json::Value = serde_json::from_str(appended).unwrap();
+    assert_eq!(record["addressed"], json!(ids[..1]));
+    assert_eq!(record["note"], "recent");
 }
 
 fn watched_cluster(fixture: &Fixture, ids: &[String]) -> String {
@@ -175,7 +177,7 @@ fn clusters_refuse_unknown_ids_bad_statuses_and_empty_values() {
 
 // @verifies REQ-0012
 #[test]
-fn purge_keeps_the_findings_of_watched_clusters_and_drops_other_clusters() {
+fn address_keeps_the_findings_of_watched_clusters_and_drops_expired_clusters() {
     let fixture = Fixture::new();
     let ids = two_iterations(&fixture);
     let store = fixture.store();
@@ -183,27 +185,23 @@ fn purge_keeps_the_findings_of_watched_clusters_and_drops_other_clusters() {
     let closed = store.create_cluster("done", "was fixed", None).unwrap();
     store.assign(&closed, &ids[1..]).unwrap();
     store.update_cluster(&closed, Some("closed"), None).unwrap();
-    store.address(&ids, Some("note")).unwrap();
-    assert_eq!(store.purge_addressed(0).unwrap(), 1);
+    assert_eq!(store.address(&ids, Some("note"), 0).unwrap(), 1);
     let dataset = store.load().unwrap();
     assert_eq!(dataset.clusters.len(), 1);
     let kept = &dataset.iterations[0].findings;
     assert_eq!(kept.len(), 1);
     assert!(kept[0].addressed && kept[0].note == "note");
     assert_eq!(kept[0].cluster.as_deref(), Some(watched.as_str()));
-    assert_eq!(store.purge_addressed(0).unwrap(), 0);
-    assert_eq!(store.load().unwrap().iterations[0].findings.len(), 1);
 }
 
 // @verifies REQ-0012
 // @verifies REQ-0024
 #[test]
-fn purge_tallies_the_kinds_of_the_deleted_findings() {
+fn address_tallies_the_kinds_of_the_deleted_findings() {
     let fixture = Fixture::new();
     let ids = two_iterations(&fixture);
     let store = fixture.store();
-    store.address(&ids, None).unwrap();
-    store.purge_addressed(0).unwrap();
+    assert_eq!(store.address(&ids, None, 0).unwrap(), 2);
     let tally = store.load().unwrap().tally;
     let count = |kind: &str| tally.iter().find(|t| t.kind == kind).map(|t| t.count);
     assert_eq!(
@@ -218,7 +216,10 @@ fn purge_tallies_the_kinds_of_the_deleted_findings() {
 fn import_adds_unknown_iterations_once_and_ignores_other_lines() {
     let source = Fixture::new();
     let ids = two_iterations(&source);
-    source.store().address(&ids[..1], None).unwrap();
+    source
+        .store()
+        .address(&ids[..1], None, DEFAULT_RETENTION_DAYS)
+        .unwrap();
     watched_cluster(&source, &ids[..1]);
     let mut file = fs::read_to_string(source.data().join("findings.jsonl")).unwrap();
     file.push_str("not json\n\n");
@@ -286,38 +287,66 @@ fn address_long_ago(fixture: &Fixture, ids: &[String]) {
 
 // @verifies REQ-0028
 #[test]
-fn purge_keeps_a_finding_until_its_retention_period_has_passed() {
+fn address_keeps_a_finding_until_its_retention_period_has_passed() {
     let fixture = Fixture::new();
     let ids = two_iterations(&fixture);
     let store = fixture.store();
-    store.address(&ids[..1], Some("recent")).unwrap();
     address_long_ago(&fixture, &ids[1..]);
-    assert_eq!(store.purge_addressed(365).unwrap(), 1);
+    let path = fixture.data().join("findings.jsonl");
+    let before = fs::read_to_string(&path).unwrap();
+    let repo = fixture.checkout("another", None);
+    submit(&mut fixture.server(""), &repo, &json!({"smooth": true})).unwrap();
+    let after = fs::read_to_string(&path).unwrap();
+    assert_eq!(after.strip_prefix(&before).unwrap().lines().count(), 1);
+    assert_eq!(store.address(&ids[..1], Some("recent"), 365).unwrap(), 1);
     let findings = &store.load().unwrap().iterations;
     let left: Vec<_> = findings.iter().flat_map(|i| &i.findings).collect();
     assert_eq!(left.len(), 1);
     assert!(left[0].addressed && left[0].note == "recent");
-    assert_eq!(store.purge_addressed(365).unwrap(), 0);
-    assert_eq!(store.purge_addressed(0).unwrap(), 1);
+    assert_eq!(store.address(&ids[..1], None, 0).unwrap(), 1);
 }
 
 // @verifies REQ-0028
 #[test]
-fn purge_keeps_a_cluster_with_findings_or_written_within_the_period() {
+fn address_keeps_a_cluster_with_findings_or_written_within_the_period() {
     let fixture = Fixture::new();
     let ids = two_iterations(&fixture);
     let store = fixture.store();
     let handled = store.create_cluster("handled", "was fixed", None).unwrap();
     store.assign(&handled, &ids[..1]).unwrap();
     store.update_cluster(&handled, Some("issue"), None).unwrap();
-    store.address(&ids[..1], Some("issue 7")).unwrap();
-    assert_eq!(store.purge_addressed(365).unwrap(), 0);
+    let recent = store
+        .create_cluster("recent", "just handled", None)
+        .unwrap();
+    store.update_cluster(&recent, Some("closed"), None).unwrap();
+    assert_eq!(store.address(&ids[..1], Some("issue 7"), 365).unwrap(), 0);
     let dataset = store.load().unwrap();
-    assert_eq!(dataset.clusters.len(), 1);
+    assert_eq!(dataset.clusters.len(), 2);
     assert_eq!(
         dataset.iterations[0].findings[0].cluster.as_deref(),
         Some(handled.as_str())
     );
-    assert_eq!(store.purge_addressed(0).unwrap(), 1);
+    assert_eq!(store.address(&ids[..1], None, 0).unwrap(), 1);
     assert_eq!(store.load().unwrap().clusters.len(), 0);
+}
+
+// @verifies REQ-0028
+#[test]
+fn address_removes_an_expired_empty_cluster_even_with_no_expired_findings() {
+    let fixture = Fixture::new();
+    let ids = two_iterations(&fixture);
+    let store = fixture.store();
+    store
+        .append(&json!({
+            "ts": "2020-01-01T00:00:00Z",
+            "cluster": "c1",
+            "title": "done",
+            "description": "was fixed",
+            "status": "closed",
+            "threshold": 10
+        }))
+        .unwrap();
+    assert_eq!(store.load().unwrap().clusters.len(), 1);
+    assert_eq!(store.address(&ids[..1], None, 365).unwrap(), 0);
+    assert_eq!(store.load().unwrap().clusters, []);
 }

@@ -1,3 +1,4 @@
+use std::fmt::Write as _;
 use std::io::{self, BufReader, Read};
 use std::process::ExitCode;
 
@@ -38,10 +39,7 @@ Usage:
   agent-feedback-mcp repos
       List the repositories with open findings
   agent-feedback-mcp address ID... [--note TEXT]
-      Mark findings as addressed, with a note such as the link to an issue
-  agent-feedback-mcp purge
-      Delete findings addressed longer ago than retention_days, except those of watched clusters; the iterations stay, the kinds are tallied. Takes
-      no arguments
+      Mark findings as addressed with an optional note, then delete expired findings outside watched clusters
   agent-feedback-mcp check
       Validate the configuration
   agent-feedback-mcp --version
@@ -118,18 +116,6 @@ fn main() -> ExitCode {
         Some("repos") => Store::new().load().map(|d| cli::repos(&d)),
         Some("address") => address(rest),
         Some("import") => import(rest),
-        Some("purge") if matches!(rest, [flag] if flag == "--help" || flag == "-h") => {
-            Ok(HELP.to_string())
-        }
-        Some("purge") if !rest.is_empty() => {
-            eprint!("{HELP}");
-            return ExitCode::from(2);
-        }
-        Some("purge") => Config::load_default().and_then(|config| {
-            Store::new()
-                .purge_addressed(config.retention_days)
-                .map(|removed| format!("removed {removed} addressed findings\n"))
-        }),
         Some("check") => Config::load_default().map(|c| cli::check(&c, &config::config_path())),
         Some("--version" | "-V") => Ok(format!(
             "agent-feedback-mcp {}\n",
@@ -168,8 +154,13 @@ fn submit() -> Result<String> {
 
 fn address(args: &[String]) -> Result<String> {
     let (ids, note) = cli::address_arguments(args)?;
-    Store::new().address(&ids, note.as_deref())?;
-    Ok(format!("addressed {} findings\n", ids.len()))
+    let config = Config::load_default()?;
+    let removed = Store::new().address(&ids, note.as_deref(), config.retention_days)?;
+    let mut output = format!("addressed {} findings\n", ids.len());
+    if removed > 0 {
+        writeln!(output, "removed {removed} addressed findings")?;
+    }
+    Ok(output)
 }
 
 fn cluster(args: &[String]) -> Result<String> {

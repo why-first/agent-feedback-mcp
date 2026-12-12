@@ -61,7 +61,7 @@ pub struct Config {
     pub kinds: Vec<Kind>,
     /// Topics that are decided or handled elsewhere; agents are told not to report them.
     pub exceptions: Vec<String>,
-    /// How many days `purge` keeps a finding after it was addressed; 0 deletes it at once.
+    /// Minimum age of an addressed finding before `address` can delete it; 0 allows immediate deletion.
     pub retention_days: u32,
     overrides: Vec<(String, bool)>,
 }

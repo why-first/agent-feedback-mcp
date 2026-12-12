@@ -126,7 +126,7 @@ def main() -> None:
             lines(
                 "kinds:",
                 "  slow-ci: the pipeline took long",
-                "retention_days: 0",
+                "retention_days: 365",
                 "exceptions:",
                 "  - Rust compile time is decided.",
                 "repos:",
@@ -193,10 +193,12 @@ def main() -> None:
         assert run(binary, env, "address", identifier, "--note", "issue 7") == "addressed 1 findings\n"
         assert "  note: issue 7\n" in run(binary, env, "findings", "--status", "addressed"), "note"
         assert "findings: 0 open, 1 addressed" in run(binary, env, "summary")
-        assert run(binary, env, "purge") == "removed 1 addressed findings\n"
+        config = home / "feedback.yaml"
+        write(config, config.read_text().replace("retention_days: 365", "retention_days: 0"))
+        assert run(binary, env, "address", identifier) == "addressed 1 findings\nremoved 1 addressed findings\n"
         assert "findings: 0 open, 0 addressed" in run(binary, env, "summary")
         check_kinds_clusters_and_import(binary, env, root, home)
-        print("[0] summary, findings, address, purge, kinds, clusters, import")
+        print("[0] summary, findings, address, kinds, clusters, import")
 
         assert (tree_digest(root / "demo"), tree_digest(root / "quiet")) == before, "a checkout was changed"
     print("Smoke test passed: version, MCP session, disabled repository, evaluation commands and read-only checkouts.")

@@ -114,8 +114,7 @@ flowchart TD
     answer -- "no, instead X" --> act
     act --> more
     more -- no --> kinds["Kinds: propose changes from the counts"]
-    kinds --> purge["Offer purge"]
-    purge --> close["Report per cluster; check recurrence"]
+    kinds --> close["Report per cluster and check recurrence"]
 ```
 
 Matching always looks at all repositories, whatever repository you started in, because a cause often sits in something they share.
@@ -160,7 +159,7 @@ Statuses are set by you or the skill with `cluster set`. Whether a handled clust
 stateDiagram-v2
     [*] --> open: submit
     open --> addressed: address, with a note such as the issue link
-    addressed --> purged: purge, after retention_days
+    addressed --> purged: address, once retention_days has elapsed
     purged --> [*]
     note right of purged
         Iterations stay, kinds stay counted.
@@ -168,7 +167,7 @@ stateDiagram-v2
     end note
 ```
 
-`retention_days` is 365 by default: an addressed finding, its note and its handled cluster stay readable that long, so a later review can see what was found, what was done and whether it held. `0` deletes at once; a large value keeps everything for analysis.
+`retention_days` defaults to 365. An addressed finding and its note stay readable for at least that long. After writing its note, `address` deletes expired findings outside watched clusters. It also removes clusters that are no longer watched once they have no findings left and their last update is outside the retention period. With `0`, deletion can happen during the same call. Otherwise an eligible record stays until a later `address`.
 
 ### Creating an issue
 
@@ -187,7 +186,7 @@ An issue contains only what is in the repository: no paths outside it, no custom
 
 ### What needs your yes
 
-Creating or commenting on an issue (with the final text shown), every change to `feedback.yaml` (with the diff), `purge`, and any correction of the skill's assignments. The skill never closes an issue.
+Creating or commenting on an issue (with the final text shown), every change to `feedback.yaml` (with the diff), and any correction of the skill's assignments. The skill never closes an issue.
 
 ## Where things live
 
@@ -209,7 +208,7 @@ Creating or commenting on an issue (with the final text shown), every change to 
 | [DEC-0005](../why/decisions/DEC-0005.yaml) | Recurring causes are clusters in the store, with a threshold. |
 | [DEC-0006](../why/decisions/DEC-0006.yaml) | The environment chooses the place; the workflow moves the data. |
 | [DEC-0007](../why/decisions/DEC-0007.yaml) | Listings offer a JSON document with stable keys. |
-| [DEC-0008](../why/decisions/DEC-0008.yaml) | Purge keeps findings for a retention period. |
+| [DEC-0008](../why/decisions/DEC-0008.yaml) | Addressing findings also removes records whose retention period has passed. |
 | [DEC-0009](../why/decisions/DEC-0009.yaml) | A handled cause is judged by its return, not by a verdict. |
 | [DEC-0010](../why/decisions/DEC-0010.yaml) | Every iteration records the version and the setup it was collected under. |
 | [DEC-0011](../why/decisions/DEC-0011.yaml) | Significance is taught in the instructions, not asked for in a field. |

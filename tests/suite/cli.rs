@@ -1,7 +1,8 @@
 use std::path::Path;
+use std::process::Command;
 
 use agent_feedback_mcp::cli::{self, Filter};
-use agent_feedback_mcp::config::Config;
+use agent_feedback_mcp::config::{Config, DEFAULT_RETENTION_DAYS};
 use serde_json::{Value, json};
 
 use crate::support::{Fixture, finding, submit};
@@ -89,7 +90,10 @@ fn addressed_findings_leave_the_open_counts() {
     let id = fixture.store().load().unwrap().iterations[0].findings[0]
         .id
         .clone();
-    fixture.store().address(&[id], None).unwrap();
+    fixture
+        .store()
+        .address(&[id], None, DEFAULT_RETENTION_DAYS)
+        .unwrap();
     let text = cli::summary(
         &fixture.store().load().unwrap(),
         &Filter::for_summary(&[]).unwrap(),
@@ -119,7 +123,7 @@ fn findings_can_be_filtered_by_repository_status_kind_and_place() {
     let id = dataset.iterations[0].findings[2].id.clone();
     fixture
         .store()
-        .address(std::slice::from_ref(&id), None)
+        .address(std::slice::from_ref(&id), None, DEFAULT_RETENTION_DAYS)
         .unwrap();
     let dataset = fixture.store().load().unwrap();
     let after = |options: &[&str]| cli::findings(&dataset, &Filter::parse(&args(options)).unwrap());
@@ -215,7 +219,10 @@ fn the_repositories_with_open_findings_are_listed_most_affected_first() {
         .iter()
         .map(|f| f.id.clone())
         .collect();
-    fixture.store().address(&ids, None).unwrap();
+    fixture
+        .store()
+        .address(&ids, None, DEFAULT_RETENTION_DAYS)
+        .unwrap();
     assert!(!cli::repos(&fixture.store().load().unwrap()).contains("beta"));
 }
 
@@ -232,6 +239,7 @@ fn an_addressed_finding_shows_its_note() {
         .address(
             std::slice::from_ref(&id),
             Some("https://example.org/issues/7"),
+            DEFAULT_RETENTION_DAYS,
         )
         .unwrap();
     let list = cli::findings(
@@ -440,6 +448,45 @@ fn the_summary_names_watched_clusters_in_one_line() {
     assert!(summary().contains("clusters: 1 watched, 0 due; closest to due: 1/4\n"));
 }
 
+// @verifies REQ-0012
+// @verifies REQ-0028
+#[test]
+fn address_reports_expired_findings_and_replaces_the_purge_command() {
+    let fixture = Fixture::new();
+    filled(&fixture);
+    let ids = open_ids(&fixture);
+    let store = fixture.store();
+    store
+        .append(&json!({"ts": "2020-01-01T00:00:00Z", "addressed": &ids[..1]}))
+        .unwrap();
+    let run = |arguments: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_agent-feedback-mcp"))
+            .args(arguments)
+            .env("AGENT_FEEDBACK_MCP_HOME", fixture.dir.path())
+            .output()
+            .unwrap()
+    };
+
+    let output = run(&["purge"]);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(!String::from_utf8_lossy(&output.stderr).contains("agent-feedback-mcp purge"));
+
+    let output = run(&["address", &ids[1], "--note", "issue 7"]);
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        output.stdout,
+        b"addressed 1 findings\nremoved 1 addressed findings\n"
+    );
+    let addressed = run(&["findings", "--status", "addressed"]);
+    let listed = String::from_utf8(addressed.stdout).unwrap();
+    assert!(listed.contains(&ids[1]) && listed.contains("note: issue 7"));
+    assert!(!listed.contains(&ids[0]));
+
+    let output = run(&["address", &ids[2]]);
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(output.stdout, b"addressed 1 findings\n");
+}
+
 // @verifies REQ-0024
 #[test]
 fn kinds_are_counted_with_purged_findings_and_unused_ones_show() {
@@ -461,8 +508,7 @@ fn kinds_are_counted_with_purged_findings_and_unused_ones_show() {
     assert!(before.starts_with("iterations: 4, findings: 4 (purged ones included)\nkind | findings | share | last used\n"), "{before}");
     assert!(before.contains(&format!("  tool-gap | 1 | 25% | {today}\n")));
     assert!(before.contains("  other | 0 | 0% | never\n"));
-    fixture.store().address(&ids, None).unwrap();
-    fixture.store().purge_addressed(0).unwrap();
+    assert_eq!(fixture.store().address(&ids, None, 0).unwrap(), 4);
     assert_eq!(kinds(&[]), before);
     assert!(kinds(&["--repo", "beta"]).contains("  late-failure | 1 | 100% |"));
     assert!(kinds(&["--repo", "beta"]).contains("  tool-gap | 0 | 0% | never\n"));
@@ -575,7 +621,11 @@ fn findings_are_printed_as_a_json_array_with_the_same_filters() {
         .unwrap();
     fixture
         .store()
-        .address(std::slice::from_ref(&id), Some("issue 7"))
+        .address(
+            std::slice::from_ref(&id),
+            Some("issue 7"),
+            DEFAULT_RETENTION_DAYS,
+        )
         .unwrap();
     let dataset = fixture.store().load().unwrap();
     let list = |options: &[&str]| {
