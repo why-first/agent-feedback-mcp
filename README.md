@@ -1,6 +1,6 @@
 # Agent Feedback MCP
 
-[![audit](https://github.com/why-first/agent-feedback-mcp/actions/workflows/dependency-audit.yml/badge.svg?branch=main)](https://github.com/why-first/agent-feedback-mcp/actions/workflows/dependency-audit.yml)
+[![build](https://github.com/why-first/agent-feedback-mcp/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/why-first/agent-feedback-mcp/actions/workflows/ci.yml) [![audit](https://github.com/why-first/agent-feedback-mcp/actions/workflows/dependency-audit.yml/badge.svg?branch=main)](https://github.com/why-first/agent-feedback-mcp/actions/workflows/dependency-audit.yml) [![release](https://img.shields.io/github/v/release/why-first/agent-feedback-mcp?display_name=tag&sort=semver)](https://github.com/why-first/agent-feedback-mcp/releases) [![license](https://img.shields.io/badge/license-Apache%202.0-3949ab.svg)](https://opensource.org/licenses/Apache-2.0)
 
 **This server lets coding agents report friction after each iteration.**
 
