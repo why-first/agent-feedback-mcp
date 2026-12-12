@@ -9,7 +9,9 @@ use serde_json::{Value, json};
 
 use crate::config::Config;
 use crate::identity;
-use crate::store::{CLUSTER_STATUSES, Cluster, Dataset, Finding, Iteration, WATCHING};
+use crate::store::{
+    CLUSTER_STATUSES, Cluster, ClusterUpdate, Dataset, Finding, Iteration, WATCHING,
+};
 use crate::tools::{CONSEQUENCES, Server};
 
 /// The command line is a client of the server named `cli`; it stores what the tool stores.
@@ -681,22 +683,22 @@ pub fn cluster_new_arguments(args: &[String]) -> Result<(String, String, Option<
     Ok((title, about, threshold))
 }
 
-/// The arguments of `cluster set`: a cluster id, `--status S` and `--threshold N`.
-pub fn cluster_set_arguments(args: &[String]) -> Result<(String, Option<String>, Option<usize>)> {
+/// The arguments of `cluster set`: a cluster id and at least one field to update.
+pub fn cluster_set_arguments(args: &[String]) -> Result<(String, ClusterUpdate)> {
     let (id, rest) = split_first(args, "a cluster id")?;
-    let mut status = None;
-    let mut threshold = None;
-    for (flag, value) in options(rest, &["--status", "--threshold"])? {
-        if flag == "--status" {
-            status = Some(value);
-        } else {
-            threshold = Some(number(&value)?);
+    if rest.is_empty() {
+        bail!("give at least one of --title, --about, --status or --threshold");
+    }
+    let mut update = ClusterUpdate::default();
+    for (flag, value) in options(rest, &["--title", "--about", "--status", "--threshold"])? {
+        match flag.as_str() {
+            "--title" => update.title = Some(value),
+            "--about" => update.description = Some(value),
+            "--status" => update.status = Some(value),
+            _ => update.threshold = Some(number(&value)?),
         }
     }
-    if status.is_none() && threshold.is_none() {
-        bail!("give --status or --threshold");
-    }
-    Ok((id, status, threshold))
+    Ok((id, update))
 }
 
 /// The arguments of `assign`: a cluster id and at least one finding id.

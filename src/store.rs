@@ -49,6 +49,14 @@ pub struct Cluster {
     pub updated: String,
 }
 
+#[derive(Debug, Default)]
+pub struct ClusterUpdate {
+    pub title: Option<String>,
+    pub description: Option<String>,
+    pub status: Option<String>,
+    pub threshold: Option<usize>,
+}
+
 /// How often a kind was used by findings that have since been deleted.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tally {
@@ -419,22 +427,31 @@ impl Store {
         self.append(&json!({"ts": timestamp(), "assign": cluster, "findings": ids}))
     }
 
-    /// Change the status or the threshold of a cluster.
-    pub fn update_cluster(
-        &self,
-        cluster: &str,
-        status: Option<&str>,
-        threshold: Option<usize>,
-    ) -> Result<()> {
+    /// Append the cluster with the supplied fields updated.
+    pub fn update_cluster(&self, cluster: &str, update: ClusterUpdate) -> Result<()> {
         let dataset = self.load()?;
         let mut current = require_cluster(&dataset, cluster)?.clone();
-        if let Some(status) = status {
-            if !CLUSTER_STATUSES.contains(&status) {
+        if let Some(title) = update.title {
+            let title = title.trim();
+            if title.is_empty() {
+                bail!("--title needs a non-empty title");
+            }
+            current.title = title.to_string();
+        }
+        if let Some(description) = update.description {
+            let description = description.trim();
+            if description.is_empty() {
+                bail!("--about needs a non-empty description");
+            }
+            current.description = description.to_string();
+        }
+        if let Some(status) = update.status {
+            if !CLUSTER_STATUSES.contains(&status.as_str()) {
                 bail!("--status takes {}", CLUSTER_STATUSES.join(", "));
             }
-            current.status = status.to_string();
+            current.status = status;
         }
-        if let Some(threshold) = threshold {
+        if let Some(threshold) = update.threshold {
             current.threshold = valid_threshold(threshold)?;
         }
         current.updated = timestamp();

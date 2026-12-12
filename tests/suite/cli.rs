@@ -3,6 +3,7 @@ use std::process::Command;
 
 use agent_feedback_mcp::cli::{self, Filter};
 use agent_feedback_mcp::config::{Config, DEFAULT_RETENTION_DAYS};
+use agent_feedback_mcp::store::ClusterUpdate;
 use serde_json::{Value, json};
 
 use crate::support::{Fixture, finding, submit};
@@ -443,7 +444,13 @@ fn the_summary_names_watched_clusters_in_one_line() {
     store.assign(&release, &ids[3..]).unwrap();
     assert!(summary().contains("clusters: 2 watched, 1 due; closest to due: 1/4\n"));
     store
-        .update_cluster(&release, Some("closed"), None)
+        .update_cluster(
+            &release,
+            ClusterUpdate {
+                status: Some("closed".into()),
+                ..ClusterUpdate::default()
+            },
+        )
         .unwrap();
     assert!(summary().contains("clusters: 1 watched, 0 due; closest to due: 1/4\n"));
 }
@@ -528,8 +535,14 @@ fn cluster_arguments_are_checked() {
     assert!(new(&["t", "--about", "x", "--threshold", "many"]).is_err());
     let set = |items: &[&str]| cli::cluster_set_arguments(&args(items));
     assert!(set(&["c1"]).is_err());
+    assert!(set(&["c1", "--title"]).is_err());
+    assert!(set(&["c1", "--about"]).is_err());
     assert_eq!(
-        set(&["c1", "--status", "closed"]).unwrap().1.as_deref(),
+        set(&["c1", "--status", "closed"])
+            .unwrap()
+            .1
+            .status
+            .as_deref(),
         Some("closed")
     );
     assert!(cli::assign_arguments(&args(&["c1"])).is_err());
@@ -573,6 +586,31 @@ fn cluster_new_prints_an_id_that_assign_and_set_accept() {
         run(&["cluster", "set", id, "--threshold", "7"]),
         "updated cluster c1\n"
     );
+    assert_eq!(
+        run(&[
+            "cluster",
+            "set",
+            id,
+            "--title",
+            "slow hooks",
+            "--about",
+            "hooks take long"
+        ]),
+        "updated cluster c1\n"
+    );
+    let clusters = run(&["clusters"]);
+    assert!(clusters.starts_with("c1 | watching | 1/7 iterations"));
+    assert!(clusters.contains("  title: slow hooks\n"));
+    assert!(clusters.contains("  about: hooks take long\n"));
+    let dataset = fixture.store().load().unwrap();
+    assert_eq!(dataset.clusters.len(), 1);
+    let assigned = dataset
+        .iterations
+        .iter()
+        .flat_map(|i| &i.findings)
+        .find(|f| f.id == *finding_id)
+        .unwrap();
+    assert_eq!(assigned.cluster.as_deref(), Some(id));
 }
 
 // @verifies REQ-0026

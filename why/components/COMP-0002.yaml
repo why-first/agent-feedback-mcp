@@ -4,7 +4,7 @@ purpose: Keeps the collected iterations and findings in one file in the local da
 scope:
 - Appends one line per iteration and reads all lines back in order.
 - Appends address records and rewrites the file when retention cleanup removes findings or clusters.
-- Stores clusters, their assignments of findings, status and threshold, and the tally of purged findings by kind.
+- Stores clusters, their assignments of findings, updates to their title, description, status and threshold, and the tally of purged findings by kind.
 - Merges the iterations of a findings file that are not yet known.
 - Formats the time of a record.
 out_of_scope:

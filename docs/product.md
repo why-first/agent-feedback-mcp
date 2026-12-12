@@ -142,6 +142,7 @@ A **cluster** is a recurring cause, possibly across repositories. It is **due** 
 ```mermaid
 stateDiagram-v2
     [*] --> watching: cluster new
+    watching --> watching: title or description updated
     watching --> watching: threshold doubled
     watching --> issue: issue created
     watching --> exception: exception written
@@ -151,7 +152,7 @@ stateDiagram-v2
     closed --> watching: cause returned, observe again
 ```
 
-Statuses are set by you or the skill with `cluster set`. Whether a handled cluster's cause came back is the `recurrence:` line that `clusters --status all` shows for every cluster that is no longer watched: `returned` at the first new finding after the change, `held` once as many iterations passed without one as three times the iterations per hit before the change, `calm` in between. It reports counts and no verdict on whether a change was good (DEC-0009).
+You or the skill can update a cluster's title, description, status and threshold with `cluster set`, keeping its ID and assigned findings. Each update records a new write time. Whether a handled cluster's cause came back is the `recurrence:` line that `clusters --status all` shows for every cluster that is no longer watched: `returned` at the first new finding after the change, `held` once as many iterations passed without one as three times the iterations per hit before the change, `calm` in between. It reports counts and no verdict on whether a change was good (DEC-0009).
 
 ### What happens to a finding
 

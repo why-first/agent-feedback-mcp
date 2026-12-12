@@ -27,8 +27,8 @@ Usage:
       List the clusters of recurring causes with their count against the threshold (default: watching ones)
   agent-feedback-mcp cluster new TITLE --about TEXT [--threshold N]
       Create a watched cluster and print its id; the threshold is the number of iterations at which it is due (10)
-  agent-feedback-mcp cluster set ID [--status S] [--threshold N]
-      Change the status or the threshold of a cluster
+  agent-feedback-mcp cluster set ID [--title TEXT] [--about TEXT] [--status S] [--threshold N]
+      Update at least one of the cluster's title, description, status and threshold
   agent-feedback-mcp assign CLUSTER ID...
       Assign findings to a cluster
   agent-feedback-mcp kinds [--repo NAME|PATH] [--json]
@@ -171,8 +171,8 @@ fn cluster(args: &[String]) -> Result<String> {
             Ok(format!("{id}\n"))
         }
         Some((verb, rest)) if verb == "set" => {
-            let (id, status, threshold) = cli::cluster_set_arguments(rest)?;
-            Store::new().update_cluster(&id, status.as_deref(), threshold)?;
+            let (id, update) = cli::cluster_set_arguments(rest)?;
+            Store::new().update_cluster(&id, update)?;
             Ok(format!("updated cluster {id}\n"))
         }
         _ => anyhow::bail!("cluster takes new or set"),

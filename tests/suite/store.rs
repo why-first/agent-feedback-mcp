@@ -1,6 +1,7 @@
 use std::fs;
 
 use agent_feedback_mcp::config::DEFAULT_RETENTION_DAYS;
+use agent_feedback_mcp::store::ClusterUpdate;
 use serde_json::json;
 
 use crate::support::{Fixture, finding, submit};
@@ -96,7 +97,15 @@ fn address_only_appends_when_no_findings_or_clusters_are_due() {
     let ids = two_iterations(&fixture);
     let store = fixture.store();
     let watched = watched_cluster(&fixture, &ids[..1]);
-    store.update_cluster(&watched, None, Some(12)).unwrap();
+    store
+        .update_cluster(
+            &watched,
+            ClusterUpdate {
+                threshold: Some(12),
+                ..ClusterUpdate::default()
+            },
+        )
+        .unwrap();
     let file = fixture.data().join("findings.jsonl");
     let before = fs::read_to_string(&file).unwrap();
     assert_eq!(store.address(&ids[..1], Some("recent"), 0).unwrap(), 0);
@@ -130,7 +139,14 @@ fn a_cluster_holds_findings_and_its_status_and_threshold_can_change() {
     assert_eq!((first.as_str(), second.as_str()), ("c1", "c2"));
     store.assign(&second, &ids).unwrap();
     store
-        .update_cluster(&first, Some("issue"), Some(4))
+        .update_cluster(
+            &first,
+            ClusterUpdate {
+                status: Some("issue".into()),
+                threshold: Some(4),
+                ..ClusterUpdate::default()
+            },
+        )
         .unwrap();
     let dataset = store.load().unwrap();
     let cluster = |id: &str| {
@@ -169,8 +185,37 @@ fn clusters_refuse_unknown_ids_bad_statuses_and_empty_values() {
     let message = |result: anyhow::Result<()>| result.unwrap_err().to_string();
     assert!(message(store.assign("c9", &ids)).contains("unknown cluster id: c9"));
     assert!(message(store.assign(&id, &["nope.1".to_string()])).contains("unknown finding id"));
-    assert!(message(store.update_cluster(&id, Some("done"), None)).contains("--status takes"));
-    assert!(message(store.update_cluster(&id, None, Some(0))).contains("at least 1"));
+    let update = |update| message(store.update_cluster(&id, update));
+    assert!(
+        update(ClusterUpdate {
+            status: Some("done".into()),
+            ..ClusterUpdate::default()
+        })
+        .contains("--status takes")
+    );
+    assert!(
+        update(ClusterUpdate {
+            threshold: Some(0),
+            ..ClusterUpdate::default()
+        })
+        .contains("at least 1")
+    );
+    assert!(
+        update(ClusterUpdate {
+            title: Some(" ".into()),
+            ..ClusterUpdate::default()
+        })
+        .contains("--title")
+    );
+    assert!(
+        update(ClusterUpdate {
+            title: Some("new title".into()),
+            description: Some(String::new()),
+            ..ClusterUpdate::default()
+        })
+        .contains("--about")
+    );
+    assert_eq!(store.load().unwrap().clusters[0].title, "stale command");
     assert!(store.create_cluster(" ", "about", None).is_err());
     assert!(store.create_cluster("title", "", Some(5)).is_err());
 }
@@ -184,7 +229,15 @@ fn address_keeps_the_findings_of_watched_clusters_and_drops_expired_clusters() {
     let watched = watched_cluster(&fixture, &ids[..1]);
     let closed = store.create_cluster("done", "was fixed", None).unwrap();
     store.assign(&closed, &ids[1..]).unwrap();
-    store.update_cluster(&closed, Some("closed"), None).unwrap();
+    store
+        .update_cluster(
+            &closed,
+            ClusterUpdate {
+                status: Some("closed".into()),
+                ..ClusterUpdate::default()
+            },
+        )
+        .unwrap();
     assert_eq!(store.address(&ids, Some("note"), 0).unwrap(), 1);
     let dataset = store.load().unwrap();
     assert_eq!(dataset.clusters.len(), 1);
@@ -314,11 +367,30 @@ fn address_keeps_a_cluster_with_findings_or_written_within_the_period() {
     let store = fixture.store();
     let handled = store.create_cluster("handled", "was fixed", None).unwrap();
     store.assign(&handled, &ids[..1]).unwrap();
-    store.update_cluster(&handled, Some("issue"), None).unwrap();
-    let recent = store
-        .create_cluster("recent", "just handled", None)
+    store
+        .update_cluster(
+            &handled,
+            ClusterUpdate {
+                status: Some("issue".into()),
+                ..ClusterUpdate::default()
+            },
+        )
         .unwrap();
-    store.update_cluster(&recent, Some("closed"), None).unwrap();
+    store
+        .append(
+            &json!({"ts": "2000-01-01T00:00:00Z", "cluster": "c2", "title": "old",
+            "description": "handled long ago", "status": "closed", "threshold": 10}),
+        )
+        .unwrap();
+    store
+        .update_cluster(
+            "c2",
+            ClusterUpdate {
+                title: Some("recent".into()),
+                ..ClusterUpdate::default()
+            },
+        )
+        .unwrap();
     assert_eq!(store.address(&ids[..1], Some("issue 7"), 365).unwrap(), 0);
     let dataset = store.load().unwrap();
     assert_eq!(dataset.clusters.len(), 2);
