@@ -496,6 +496,39 @@ fn cluster_arguments_are_checked() {
     );
 }
 
+// @verifies REQ-0021
+#[test]
+fn cluster_new_prints_an_id_that_assign_and_set_accept() {
+    let fixture = Fixture::new();
+    filled(&fixture);
+    let finding_id = &open_ids(&fixture)[0];
+    let run = |arguments: &[&str]| {
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_agent-feedback-mcp"))
+            .args(arguments)
+            .env("AGENT_FEEDBACK_MCP_HOME", fixture.dir.path())
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8(output.stdout).unwrap()
+    };
+
+    let output = run(&["cluster", "new", "slow ci", "--about", "ci takes long"]);
+    assert_eq!(output, "c1\n");
+    let id = output.strip_suffix('\n').unwrap();
+    assert_eq!(
+        run(&["assign", id, finding_id]),
+        "assigned 1 findings to c1\n"
+    );
+    assert_eq!(
+        run(&["cluster", "set", id, "--threshold", "7"]),
+        "updated cluster c1\n"
+    );
+}
+
 // @verifies REQ-0026
 #[test]
 fn import_takes_one_source_and_reports_its_counts() {

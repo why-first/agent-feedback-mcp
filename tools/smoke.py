@@ -97,7 +97,7 @@ def run(binary: Path, env: dict[str, str], *arguments: str) -> str:
 
 def check_kinds_clusters_and_import(binary: Path, env: dict[str, str], root: Path, home: Path) -> None:
     assert "  slow-ci | 1 | 100% | " in run(binary, env, "kinds"), "the kind stays counted after the purge"
-    assert run(binary, env, "cluster", "new", "slow ci", "--about", "ci takes long") == "created cluster c1\n"
+    assert run(binary, env, "cluster", "new", "slow ci", "--about", "ci takes long") == "c1\n"
     assert "c1 | watching | 0/10 iterations" in run(binary, env, "clusters"), "clusters"
     clusters = as_list(parse_json(run(binary, env, "clusters", "--json")))
     assert as_object(clusters[0])["id"] == "c1" and as_object(clusters[0])["due"] is False, clusters

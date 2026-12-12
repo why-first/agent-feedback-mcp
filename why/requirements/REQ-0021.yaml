@@ -3,6 +3,7 @@ name: Findings Are Grouped into Clusters
 area: store
 description: >-
   A cluster is stored with a title, a description of the cause, a status of watching, issue, exception or closed, and a threshold of at least one that defaults to 10. Findings are assigned to a cluster by their ids, a finding belongs to at most one cluster and the latest assignment wins, the status and the threshold can be changed, and an unknown id is refused. A cluster may hold findings of several repositories.
+  The cluster new command prints only the new cluster's id followed by a newline, so the id can be passed directly to assign and cluster set.
 rationale: A cause that recurs is judged by what accumulated behind it, which needs the grouping to survive a run, and the same cause often appears in more than one repository.
 decisions:
 - DEC-0005

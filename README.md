@@ -219,7 +219,8 @@ The commands that change something take finding ids from `findings`, which print
 
 Some causes come back and have no fix yet. Instead of discussing them every time, put them into a cluster:
 
-- `cluster new` creates a watched cluster with a title and a description of the cause, `assign` puts findings into it, also findings of several repositories, and `cluster set` changes its status (`watching`, `issue`, `exception`, `closed`) or its threshold.
+- `cluster new` creates a watched cluster with a title and a description of the cause. It prints only the cluster ID followed by a newline, so scripts can pass the ID directly to `assign` or `cluster set`.
+- `assign` puts findings into a cluster, including findings from several repositories. `cluster set` changes its status (`watching`, `issue`, `exception`, `closed`) or its threshold.
 - A cluster is **due** when the number of distinct iterations behind it reaches the threshold (10 by default) or when it holds an open `blocked` finding. `clusters` lists them, the due ones first. `summary` shows how many are watched and due.
 - `findings --cluster none` lists the findings that no cluster has yet. Findings of a watched cluster are never purged, so the count survives.
 - A cluster that is no longer watched shows a `recurrence:` line in `clusters --status all`: whether its cause came back after the cluster was last changed. `returned` means a finding assigned to the cluster belongs to an iteration after the change, `held` means no such finding in as many iterations as three times the number of iterations per hit before the change, and `calm` is everything in between, with the number needed to hold. It counts the iterations of the repositories where the cause was seen and says nothing about whether the change was good, only whether the cause is back. A returned finding counts once the review has assigned it to the cluster.

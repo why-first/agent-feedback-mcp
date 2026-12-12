@@ -177,7 +177,7 @@ fn cluster(args: &[String]) -> Result<String> {
         Some((verb, rest)) if verb == "new" => {
             let (title, about, threshold) = cli::cluster_new_arguments(rest)?;
             let id = Store::new().create_cluster(&title, &about, threshold)?;
-            Ok(format!("created cluster {id}\n"))
+            Ok(format!("{id}\n"))
         }
         Some((verb, rest)) if verb == "set" => {
             let (id, status, threshold) = cli::cluster_set_arguments(rest)?;
