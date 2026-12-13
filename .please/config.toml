@@ -1,3 +1,6 @@
+kind = "please-behave/project"
+format = 2
+
 project = "Agent Feedback MCP"
 max_display_files = 5
 
