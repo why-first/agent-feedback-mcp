@@ -34,6 +34,7 @@ You are the one who knows what to do. For every cluster you reach a conclusion a
    - Group the rest by cause, the same place is written in different ways, and rank the groups by count, then by worst consequence (`blocked` > `rework` > `extra-steps` > `noticed`).
    - Present, one at a time, the clusters that are **due** (`due` in the list) and the new groups, most costly first: what happens, how often, in which repositories, the worst consequence, the evidence in your own words, the changes the agents proposed merged into one, then your recommendation (step 5).
 5. **Decide per cluster, then recommend one.** Choose by these rules and say which one applied:
+   - For a machine or setup cause, follow "Who owns the cause" before applying the issue rules below.
    - A cause that shows in two or more repositories, or whose file or rule sits in something they share, goes to the owner of that shared thing, not to the repositories that observed it.
    - A `blocked` finding is an issue.
    - A cause that was handled before (status `issue` or `exception`, or findings addressed with a note) and comes back means the handling did not hold: its `recurrence:` line says `returned`. Say so and recommend a stronger change, not the same one again. `calm` means unproven, not fixed: say how many more iterations it needs. Only `held` justifies saying that the change worked.
@@ -56,7 +57,8 @@ You are the one who knows what to do. For every cluster you reach a conclusion a
 
 The issue goes where the change has to be made, which is not always where the finding was reported. Look it up instead of guessing:
 
-- The finding names a file, rule or command. If it is in the reporting repository (`git ls-files`, `rg`) it is theirs.
+- For a machine or setup cause, use the repository that defines the setup when the user names one. Otherwise, present the cluster to the user without filing an issue.
+- If the element named in `where` is part of the reporting repository (`git ls-files`, `rg`), that repository owns the cause.
 - If it comes from a shared rule set, a governance import, a catalog or a tool that several repositories use, find the repository that holds it (the why MCP with `repo="all"`, or the names in the repository's `mise.toml` and imports). That repository owns the cause; the reporting ones are evidence of how often it hurts.
 - If you cannot tell, name the two candidates in the recommendation and ask which one.
 

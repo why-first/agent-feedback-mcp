@@ -70,7 +70,7 @@ A finding is an observed event, not a rating:
 | Field | Meaning |
 |---|---|
 | `kind` | The lever to change, one of your configured kinds or `other`. |
-| `where` | The file, rule or tool that has to change, not the command during which it was noticed. Free text. |
+| `where` | The element that needs to change. For a setup problem, name the tool, setting or resource. Free text. |
 | `consequence` | `noticed`, `extra-steps`, `rework` or `blocked`. |
 | `evidence` | What happened, concretely. |
 | `change` | What to change where, so it does not happen again. |
@@ -108,7 +108,7 @@ flowchart TD
     match["Match: clusters of all repositories, handled ones included, against the unassigned findings of all repositories"] --> assign
     assign["Assign findings to known clusters, say so in one line"] --> noise["Noise first: one block of noticed singletons, one yes"] --> group
     group["Group the rest by cause, rank by count and worst consequence"] --> more{"A due cluster or new group left?"}
-    more -- yes --> rec["Present it and recommend one action with one reason"]
+    more -- yes --> rec["Present it and recommend one action using the rules below"]
     rec --> answer{"Your answer"}
     answer -- "yes" --> act["Carry it out"]
     answer -- "no, instead X" --> act
@@ -125,6 +125,7 @@ For each cluster the skill comes to one conclusion and puts it to you with one r
 
 | Situation | Recommendation |
 |---|---|
+| Machine or setup cause | Route an issue to the repository that defines the setup if you name one. Otherwise, the skill presents the cluster without an issue. |
 | The cause shows in two or more repositories, or its file or rule lives in something shared | Issue in the repository that owns it, found by lookup, not in the repositories that observed it |
 | A `blocked` finding that still stands (a resolved blocker is dismissed) | Issue |
 | A group that resembles two or more earlier dismissals | Exception for the agents, so the reports stop |

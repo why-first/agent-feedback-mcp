@@ -42,10 +42,12 @@ It is the only tool on purpose: every tool definition costs tokens in every sess
 | Field | Meaning |
 |---|---|
 | `kind` | The lever to change, from the list in your configuration (for example `stale-context` or `tool-gap`), or `other`. |
-| `where` | The file, rule or tool that has to change, the cause, not the command during which the agent noticed it. This is what findings are counted by. |
+| `where` | The element that needs to change. For a setup problem, name the tool, setting or resource, such as `shell PATH` or `container VM disk`. Findings are counted by this field. |
 | `consequence` | `noticed` (no real effort lost), `extra-steps` (additional reads, calls or retries), `rework` or `blocked`. |
 | `evidence` | What happened, concretely. |
 | `change` | What to change where, so that it does not happen again. |
+
+Report friction that another agent would likely encounter too, including machine and setup problems. Leave out own slips that no document could have prevented and findings that cost no real effort unless they show a wrong document or rule.
 
 `submit` also takes the absolute path of the repository folder (`repo`), a reference to the iteration (`ref`, a commit hash or an issue number) and at most two things that `helped` and should stay as they are. The server adds the time, the client name and the session, and names the repository by the `owner/name` of its origin remote, or by the name of its folder when the checkout has no remote.
 
