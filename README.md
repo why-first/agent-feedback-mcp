@@ -87,24 +87,17 @@ A script or a CI job sets `AGENT_FEEDBACK_MCP_HOME` to decide where the findings
 
 Agent Feedback MCP is one native executable without dependencies for macOS and Linux (Apple Silicon and Intel, x86-64 and ARM64). There is no Windows build.
 
-1. Install it with [Homebrew](https://brew.sh) from the [Why First tap](https://github.com/why-first/homebrew-tap):
+1. Install the executable in one of these ways, the first that fits your machine:
+
+   **With [Homebrew](https://brew.sh)** from the [Why First tap](https://github.com/why-first/homebrew-tap), on macOS and Linux:
 
    ```bash
    brew install why-first/tap/agent-feedback-mcp
    ```
 
-   `brew upgrade` brings new releases. Homebrew does not quarantine the executable, so macOS runs it right away. The executable is `$(brew --prefix)/bin/agent-feedback-mcp`, for example `/opt/homebrew/bin/agent-feedback-mcp`, and stays at that path across upgrades; `feedback.example.yaml` lies in `$(brew --prefix)/share/agent-feedback-mcp/`.
+   `brew upgrade` brings new releases. Homebrew does not quarantine the executable, so macOS runs it right away. The executable is `$(brew --prefix)/bin/agent-feedback-mcp`, for example `/opt/homebrew/bin/agent-feedback-mcp`, and stays at that path across upgrades. `feedback.example.yaml` lies in `$(brew --prefix)/share/agent-feedback-mcp/`.
 
-   Without Homebrew, download the archive for your platform from the [latest release](https://github.com/why-first/agent-feedback-mcp/releases/latest): `agent-feedback-mcp-vX.Y.Z-aarch64-apple-darwin.tar.gz`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu` or `aarch64-unknown-linux-gnu`. Check it against `SHA256SUMS`, unpack it and put `agent-feedback-mcp` where you keep programs, for example `~/.local/bin`.
-
-   ```bash
-   tar -xzf agent-feedback-mcp-v*-aarch64-apple-darwin.tar.gz
-   install -m 755 agent-feedback-mcp-v*-aarch64-apple-darwin/agent-feedback-mcp ~/.local/bin/
-   ```
-
-   The macOS executable is not notarized yet. If macOS blocks it, remove the quarantine mark once: `xattr -d com.apple.quarantine ~/.local/bin/agent-feedback-mcp`.
-
-   With [mise](https://mise.jdx.dev) you can install the latest release instead. `--pin` writes the exact version into your `mise.toml`, and `mise install` restores that version on another machine:
+   **With [mise](https://mise.jdx.dev)**, which picks the archive for your platform from the release. `--pin` writes the exact version into your `mise.toml`, and `mise install` restores that version on another machine:
 
    ```bash
    mise use --global --pin github:why-first/agent-feedback-mcp
@@ -112,11 +105,18 @@ Agent Feedback MCP is one native executable without dependencies for macOS and L
 
    Register the shim `~/.local/share/mise/shims/agent-feedback-mcp` in step 3, so that the registration survives updates.
 
+   **Manually** from the [latest release](https://github.com/why-first/agent-feedback-mcp/releases/latest): download the archive for your platform, `agent-feedback-mcp-vX.Y.Z-aarch64-apple-darwin.tar.gz`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu` or `aarch64-unknown-linux-gnu`. Check it against `SHA256SUMS`, unpack it and put `agent-feedback-mcp` where you keep programs, for example `~/.local/bin`.
+
+   ```bash
+   tar -xzf agent-feedback-mcp-v*-aarch64-apple-darwin.tar.gz
+   install -m 755 agent-feedback-mcp-v*-aarch64-apple-darwin/agent-feedback-mcp ~/.local/bin/
+   ```
+
+   The macOS executable is not notarized yet. If macOS blocks it, remove the quarantine mark once: `xattr -d com.apple.quarantine ~/.local/bin/agent-feedback-mcp`. To build it yourself instead, `cargo build --release` produces `target/release/agent-feedback-mcp`.
+
 2. Optionally create your configuration, see [configuration](#configuration). Without it, the defaults apply. `~/.agent-feedback-mcp` holds everything that belongs to your machine: `feedback.yaml` and the collected `data/`. Set `AGENT_FEEDBACK_MCP_HOME` to a directory to use another place, see [where the data lives](#where-the-data-lives).
 
-3. Register the server with your agent. The command is always the path to the executable, without arguments. With Homebrew that is `$(brew --prefix)/bin/agent-feedback-mcp`; the examples below use `~/.local/bin`.
-
-To build the executable yourself instead of downloading it, run `cargo build --release`; it produces `target/release/agent-feedback-mcp`.
+3. Register the server with your agent. The command is always the path to the executable, without arguments: `$(brew --prefix)/bin/agent-feedback-mcp` with Homebrew, the mise shim with mise. The examples below use `~/.local/bin`.
 
 ### Claude Code
 
