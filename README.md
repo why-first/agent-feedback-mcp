@@ -97,6 +97,14 @@ Agent Feedback MCP is one native executable without dependencies for macOS and L
 
    `brew upgrade` brings new releases. Homebrew does not quarantine the executable, so macOS runs it right away. The executable is `$(brew --prefix)/bin/agent-feedback-mcp`, for example `/opt/homebrew/bin/agent-feedback-mcp`, and stays at that path across upgrades. `feedback.example.yaml` lies in `$(brew --prefix)/share/agent-feedback-mcp/`.
 
+   **With [Nix](https://nixos.org)** from the [Why First packages](https://github.com/why-first/packages) flake, on macOS and Linux:
+
+   ```bash
+   nix profile install github:why-first/packages#agent-feedback-mcp
+   ```
+
+   In your own flake, add `github:why-first/packages` as an input and use its `packages.${system}.agent-feedback-mcp`. `feedback.example.yaml` lies in `share/agent-feedback-mcp/` of the package.
+
    **With [mise](https://mise.jdx.dev)**, which picks the archive for your platform from the release. `--pin` writes the exact version into your `mise.toml`, and `mise install` restores that version on another machine:
 
    ```bash
@@ -116,9 +124,18 @@ Agent Feedback MCP is one native executable without dependencies for macOS and L
 
 2. Optionally create your configuration, see [configuration](#configuration). Without it, the defaults apply. `~/.agent-feedback-mcp` holds everything that belongs to your machine: `feedback.yaml` and the collected `data/`. Set `AGENT_FEEDBACK_MCP_HOME` to a directory to use another place, see [where the data lives](#where-the-data-lives).
 
-3. Register the server with your agent. The command is always the path to the executable, without arguments: `$(brew --prefix)/bin/agent-feedback-mcp` with Homebrew, the mise shim with mise. The examples below use `~/.local/bin`.
+3. Register the server with your agent. The command is always the path to the executable, without arguments: `$(brew --prefix)/bin/agent-feedback-mcp` with Homebrew, `~/.nix-profile/bin/agent-feedback-mcp` with a Nix profile, the mise shim with mise. The examples below use `~/.local/bin`.
 
 ### Claude Code
+
+Install the plugin from the [Why First marketplace](https://github.com/why-first/packages). It registers the server as `agent-feedback` and brings the [review skill](#the-review-skill); it starts `agent-feedback-mcp` from the `PATH` Claude Code sees:
+
+```text
+/plugin marketplace add why-first/packages
+/plugin install agent-feedback-mcp@why-first
+```
+
+Or register the server by hand, without the skill:
 
 ```bash
 claude mcp add --scope user agent-feedback -- ~/.local/bin/agent-feedback-mcp
