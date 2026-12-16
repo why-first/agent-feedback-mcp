@@ -92,10 +92,11 @@ Agent Feedback MCP is one native executable without dependencies for macOS and L
    **With [Homebrew](https://brew.sh)** from the [Why First tap](https://github.com/why-first/homebrew-tap), on macOS and Linux:
 
    ```bash
+   brew trust why-first/tap
    brew install why-first/tap/agent-feedback-mcp
    ```
 
-   `brew upgrade` brings new releases. Homebrew does not quarantine the executable, so macOS runs it right away. The executable is `$(brew --prefix)/bin/agent-feedback-mcp`, for example `/opt/homebrew/bin/agent-feedback-mcp`, and stays at that path across upgrades. `feedback.example.yaml` lies in `$(brew --prefix)/share/agent-feedback-mcp/`.
+   Trusting the tap lets `brew upgrade` bring new releases. The executable is `$(brew --prefix)/bin/agent-feedback-mcp`, for example `/opt/homebrew/bin/agent-feedback-mcp`, and stays at that path across upgrades. `feedback.example.yaml` lies in `$(brew --prefix)/share/agent-feedback-mcp/`.
 
    **With [Nix](https://nixos.org)** from the [Why First packages](https://github.com/why-first/packages) flake, on macOS and Linux:
 
@@ -120,7 +121,7 @@ Agent Feedback MCP is one native executable without dependencies for macOS and L
    install -m 755 agent-feedback-mcp-v*-aarch64-apple-darwin/agent-feedback-mcp ~/.local/bin/
    ```
 
-   The macOS executable is not notarized yet. If macOS blocks it, remove the quarantine mark once: `xattr -d com.apple.quarantine ~/.local/bin/agent-feedback-mcp`. To build it yourself instead, `cargo build --release` produces `target/release/agent-feedback-mcp`.
+   The macOS executable is not notarized. If you downloaded the archive with a browser and macOS blocks the executable, remove the quarantine mark once: `xattr -d com.apple.quarantine ~/.local/bin/agent-feedback-mcp`. To build it yourself instead, `cargo build --release` produces `target/release/agent-feedback-mcp`.
 
 2. Optionally create your configuration, see [configuration](#configuration). Without it, the defaults apply. `~/.agent-feedback-mcp` holds everything that belongs to your machine: `feedback.yaml` and the collected `data/`. Set `AGENT_FEEDBACK_MCP_HOME` to a directory to use another place, see [where the data lives](#where-the-data-lives).
 
