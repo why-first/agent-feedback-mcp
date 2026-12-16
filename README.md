@@ -87,7 +87,7 @@ A script or a CI job sets `AGENT_FEEDBACK_MCP_HOME` to decide where the findings
 
 Agent Feedback MCP is one native executable without dependencies for macOS and Linux (Apple Silicon and Intel, x86-64 and ARM64). There is no Windows build.
 
-1. Install the executable in one of these ways, the first that fits your machine:
+1. Install the executable in one of these ways, the first that fits your machine. With the Claude Code plugin, skip this step: the plugin downloads the server itself, see [Claude Code](#claude-code).
 
    **With [Homebrew](https://brew.sh)** from the [Why First tap](https://github.com/why-first/homebrew-tap), on macOS and Linux:
 
@@ -97,13 +97,13 @@ Agent Feedback MCP is one native executable without dependencies for macOS and L
 
    `brew upgrade` brings new releases. The executable is `$(brew --prefix)/bin/agent-feedback-mcp`, for example `/opt/homebrew/bin/agent-feedback-mcp`, and stays at that path across upgrades. `feedback.example.yaml` lies in `$(brew --prefix)/share/agent-feedback-mcp/`.
 
-   **With [Nix](https://nixos.org)** from the [Why First packages](https://github.com/why-first/packages) flake, on macOS and Linux:
+   **With [Nix](https://nixos.org)** from the [Why First packages](https://github.com/why-first/packages) flake, on Apple Silicon Macs and Linux:
 
    ```bash
-   nix profile install github:why-first/packages#agent-feedback-mcp
+   nix profile add github:why-first/packages#agent-feedback-mcp
    ```
 
-   In your own flake, add `github:why-first/packages` as an input and use its `packages.${system}.agent-feedback-mcp`. `feedback.example.yaml` lies in `share/agent-feedback-mcp/` of the package.
+   In your own flake, add `github:why-first/packages` as an input and its overlay, then use `pkgs.agent-feedback-mcp`. `feedback.example.yaml` lies in `share/agent-feedback-mcp/` of the package.
 
    **With [mise](https://mise.jdx.dev)**, which picks the archive for your platform from the release. `--pin` writes the exact version into your `mise.toml`, and `mise install` restores that version on another machine:
 
@@ -128,7 +128,7 @@ Agent Feedback MCP is one native executable without dependencies for macOS and L
 
 ### Claude Code
 
-Install the plugin from the [Why First marketplace](https://github.com/why-first/packages). It registers the server as `agent-feedback` and brings the [review skill](#the-review-skill); it starts `agent-feedback-mcp` from the `PATH` Claude Code sees:
+Install the plugin from the [Why First marketplace](https://github.com/why-first/packages). It registers the server as `agent-feedback`, brings the [review skill](#the-review-skill) and downloads the server for your platform itself:
 
 ```text
 /plugin marketplace add why-first/packages
