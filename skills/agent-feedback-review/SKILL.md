@@ -5,7 +5,7 @@ description: Reviews the findings that coding agents collected with the agent-fe
 
 # Feedback review
 
-Evaluate the findings, decide per cluster what happens, and leave nothing behind that was not agreed. Talk to the user informally ("du"). Nothing outward-facing happens without their explicit yes, cluster by cluster.
+Evaluate the findings, decide per cluster what happens, and leave nothing behind that was not agreed. Nothing outward-facing happens without their explicit yes, cluster by cluster.
 
 You are the one who knows what to do. For every cluster you reach a conclusion and put **one recommendation** to the user, with one reason. They answer yes or no, or name what they want instead; you do not lay out alternatives. Say a doubt only when you have a concrete one ("unclear whether the rule lives in A or B"), never a percentage.
 
