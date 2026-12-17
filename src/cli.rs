@@ -7,7 +7,7 @@ use std::path::Path;
 use anyhow::{Context, Result, anyhow, bail};
 use serde_json::{Value, json};
 
-use crate::config::Config;
+use crate::config::{Config, Handoff};
 use crate::identity;
 use crate::store::{
     CLUSTER_STATUSES, Cluster, ClusterUpdate, Dataset, Finding, Iteration, WATCHING,
@@ -973,7 +973,7 @@ pub fn repos(dataset: &Dataset) -> String {
 #[must_use]
 pub fn check(config: &Config, path: &Path) -> String {
     format!(
-        "configuration ok: {} ({})\nenabled: {}\nkinds: {} and other\nexceptions: {}\nretention: {} days\nrepository overrides: {}\n",
+        "configuration ok: {} ({})\nenabled: {}\nkinds: {} and other\nexceptions: {}\nretention: {} days\n{}repository overrides: {}\n",
         path.display(),
         if path.exists() {
             "read"
@@ -984,6 +984,37 @@ pub fn check(config: &Config, path: &Path) -> String {
         config.kinds.len() - 1,
         config.exceptions.len(),
         config.retention_days,
+        handoffs(config),
         config.override_count()
     )
+}
+
+fn handoffs(config: &Config) -> String {
+    let line = |handoff: &Handoff| {
+        let addition = if handoff.instructions.is_empty() {
+            ""
+        } else {
+            ", with instructions"
+        };
+        format!("{}{addition}\n", handoff.via.name())
+    };
+    let mut out = format!("handoff: {}", line(&config.handoff));
+    for (name, handoff) in config.handoff_overrides() {
+        let _ = write!(out, "handoff for {name}: {}", line(handoff));
+    }
+    out
+}
+
+/// How the review hands over a cause, with the instructions when there are any: the end of a summary of one
+/// repository.
+#[must_use]
+pub fn handoff(handoff: &Handoff) -> String {
+    let mut out = format!("handoff: {}\n", handoff.via.name());
+    if !handoff.instructions.is_empty() {
+        out.push_str("handoff instructions:\n");
+        for line in handoff.instructions.lines() {
+            let _ = writeln!(out, "  {line}");
+        }
+    }
+    out
 }

@@ -20,7 +20,8 @@ Usage:
   agent-feedback-mcp instructions
       Print the instructions and the description of submit, with the configured kinds and exceptions
   agent-feedback-mcp summary [--repo NAME|PATH] [--since DAY]
-      Count iterations and open findings by place, kind and consequence
+      Count iterations and open findings by place, kind and consequence; with --repo, also print how the review
+      hands over a cause of that repository
   agent-feedback-mcp findings [--repo NAME|PATH] [--since DAY] [--status open|addressed|all] [--kind KIND] [--where TEXT] [--cluster ID|none] [--brief|--places|--json]
       List findings with their ids (default: open ones), or with --places their places with counts and repositories
   agent-feedback-mcp clusters [--repo NAME|PATH] [--status watching|issue|exception|closed|all] [--json]
@@ -69,9 +70,13 @@ fn main() -> ExitCode {
         Some("instructions") => {
             Config::load_default().and_then(|c| Server::new(c, Store::new()).guide())
         }
-        Some("summary") => {
-            Filter::for_summary(rest).and_then(|f| Ok(cli::summary(&Store::new().load()?, &f)))
-        }
+        Some("summary") => Filter::for_summary(rest).and_then(|f| {
+            let mut out = cli::summary(&Store::new().load()?, &f);
+            if let Some(repo) = &f.repo {
+                out.push_str(&cli::handoff(Config::load_default()?.handoff_for(repo)));
+            }
+            Ok(out)
+        }),
         Some("findings") => {
             let (rest, json) = cli::json_flag(rest);
             let (rest, brief) = cli::brief_flag(&rest);

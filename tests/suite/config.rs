@@ -1,7 +1,7 @@
 use std::fmt::Write as _;
 use std::fs;
 
-use agent_feedback_mcp::config::{Config, DEFAULT_KINDS, MAX_EXCEPTIONS, MAX_KINDS};
+use agent_feedback_mcp::config::{Config, DEFAULT_KINDS, Handoff, MAX_EXCEPTIONS, MAX_KINDS, Via};
 
 use crate::support::Fixture;
 
@@ -67,7 +67,8 @@ fn kinds_and_other_settings_must_be_well_formed() {
     assert!(error("kinds:\n  fine:\n").contains("needs a one-line hint"));
     assert!(error("kinds: [a]\n").contains("mapping"));
     assert!(error("enabled: maybe\n").contains("true or false"));
-    assert!(error("repos:\n  demo: {}\n").contains("repos.demo.enabled"));
+    assert!(error("repos:\n  demo: {}\n").contains("repos.demo needs enabled or handoff"));
+    assert!(error("repos:\n  demo:\n    enabled: maybe\n").contains("repos.demo.enabled"));
     assert!(error("id: [\n").contains("invalid YAML"));
     let folded = Config::parse("kinds:\n  slow-ci: >-\n    the pipeline\n    took long\n").unwrap();
     assert_eq!(folded.kinds[0].hint, "the pipeline took long");
@@ -106,4 +107,81 @@ fn the_retention_period_defaults_to_a_year_and_is_bounded() {
     ] {
         assert!(error(bad).contains("retention_days"), "{bad}");
     }
+}
+
+// @verifies REQ-0031
+#[test]
+fn the_hand_over_defaults_to_github_and_names_one_of_five_ways() {
+    assert_eq!(Config::parse("").unwrap().handoff, Handoff::default());
+    assert_eq!(Handoff::default().via, Via::Github);
+    for (name, via) in [
+        ("github", Via::Github),
+        ("gitlab", Via::Gitlab),
+        ("file", Via::File),
+        ("session", Via::Session),
+    ] {
+        let config = Config::parse(&format!("handoff:\n  via: {name}\n")).unwrap();
+        assert_eq!((config.handoff.via, via.name()), (via, name));
+        assert_eq!(config.handoff.instructions, "");
+    }
+    let custom = Config::parse(
+        "handoff:\n  via: custom\n  instructions: |\n    Run the script.\n    Report its output.\n",
+    )
+    .unwrap();
+    assert_eq!(custom.handoff.via, Via::Custom);
+    assert_eq!(
+        custom.handoff.instructions,
+        "Run the script.\nReport its output."
+    );
+    let addition = Config::parse("handoff:\n  instructions: Add the label feedback.\n").unwrap();
+    assert_eq!(addition.handoff.via, Via::Github);
+    assert_eq!(addition.handoff.instructions, "Add the label feedback.");
+}
+
+// @verifies REQ-0031
+#[test]
+fn a_repository_hands_over_in_its_own_way_as_a_whole() {
+    let config = Config::parse(
+        "handoff:\n  via: custom\n  instructions: Call the script.\nrepos:\n  Example-Org/Tooling:\n    handoff:\n      via: gitlab\n  quiet:\n    enabled: false\n",
+    )
+    .unwrap();
+    let own = config.handoff_for("example-org/tooling");
+    assert_eq!((own.via, own.instructions.as_str()), (Via::Gitlab, ""));
+    assert_eq!(config.handoff_for("other-org/tooling").via, Via::Custom);
+    assert_eq!(config.handoff_for("example-org/quiet"), &config.handoff);
+    assert!(config.is_enabled("example-org/tooling") && !config.is_enabled("example-org/quiet"));
+    let named: Vec<&str> = config.handoff_overrides().map(|(name, _)| name).collect();
+    assert_eq!(named, ["Example-Org/Tooling"]);
+}
+
+// @verifies REQ-0010
+#[test]
+fn an_unknown_way_and_a_custom_way_without_instructions_are_rejected() {
+    let unknown = error("handoff:\n  via: jira\n");
+    assert!(
+        unknown.contains(
+            "handoff.via must be one of github, gitlab, file, session, custom, not `jira`"
+        ),
+        "{unknown}"
+    );
+    assert!(error("handoff:\n  via: 3\n").contains("handoff.via must be one of"));
+    assert!(error("handoff: gitlab\n").contains("handoff must be a mapping"));
+    assert!(
+        error("handoff:\n  instructions: [a]\n").contains("handoff.instructions must be a text")
+    );
+    for missing in [
+        "handoff:\n  via: custom\n",
+        "handoff:\n  via: custom\n  instructions: '  '\n",
+    ] {
+        assert!(error(missing).contains("handoff.via custom needs handoff.instructions"));
+    }
+    let repository = error("repos:\n  demo:\n    handoff:\n      via: custom\n");
+    assert!(
+        repository.contains("repos.demo.handoff.via custom needs repos.demo.handoff.instructions"),
+        "{repository}"
+    );
+    assert!(
+        error("repos:\n  demo:\n    handoff:\n      instructions: Add a label.\n")
+            .contains("repos.demo.handoff.via must be one of")
+    );
 }

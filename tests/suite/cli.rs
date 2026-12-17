@@ -151,7 +151,39 @@ fn the_check_reports_what_the_configuration_holds() {
     let text = cli::check(&config, Path::new("/nonexistent/feedback.yaml"));
     assert_eq!(
         text,
-        "configuration ok: /nonexistent/feedback.yaml (no file, defaults in use)\nenabled: true\nkinds: 6 and other\nexceptions: 1\nretention: 365 days\nrepository overrides: 1\n"
+        "configuration ok: /nonexistent/feedback.yaml (no file, defaults in use)\nenabled: true\nkinds: 6 and other\nexceptions: 1\nretention: 365 days\nhandoff: github\nrepository overrides: 1\n"
+    );
+    let config = Config::parse(
+        "handoff:\n  via: file\n  instructions: Name the file by the day.\nrepos:\n  example-org/tooling:\n    handoff:\n      via: gitlab\n",
+    )
+    .unwrap();
+    let text = cli::check(&config, Path::new("/nonexistent/feedback.yaml"));
+    assert!(
+        text.ends_with(
+            "handoff: file, with instructions\nhandoff for example-org/tooling: gitlab\nrepository overrides: 1\n"
+        ),
+        "{text}"
+    );
+}
+
+// @verifies REQ-0031
+#[test]
+fn the_hand_over_of_a_repository_is_printed_with_its_instructions() {
+    let config = Config::parse(
+        "handoff:\n  via: custom\n  instructions: |\n    Append a record to the list.\n    Report its number.\nrepos:\n  example-org/tooling:\n    handoff:\n      via: gitlab\n",
+    )
+    .unwrap();
+    assert_eq!(
+        cli::handoff(config.handoff_for("example-org/tooling")),
+        "handoff: gitlab\n"
+    );
+    assert_eq!(
+        cli::handoff(config.handoff_for("example-org/other")),
+        "handoff: custom\nhandoff instructions:\n  Append a record to the list.\n  Report its number.\n"
+    );
+    assert_eq!(
+        cli::handoff(Config::default().handoff_for("example-org/other")),
+        "handoff: github\n"
     );
 }
 

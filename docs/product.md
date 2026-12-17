@@ -17,7 +17,8 @@ flowchart LR
     config --> cli
     store --> cli
     skill["Review skill"] -- "commands" --> cli
-    skill -- "issue client" --> tracker["Issue tracker"]
+    cli -- "summary --repo: handoff" --> skill
+    skill -- "hand-over in the configured way" --> target["Tracker, file, session or custom target"]
     you(["You"]) <--> skill
 ```
 
@@ -100,7 +101,7 @@ You start the dialog by invoking the skill, for example with `/agent-feedback-re
 
 ```mermaid
 flowchart TD
-    start(["/agent-feedback-review"]) --> pre["Preconditions: executable, merge collected files with import; issue client for the tracker only when an issue is created"]
+    start(["/agent-feedback-review"]) --> pre["Preconditions: executable, merge collected files with import; what a hand-over needs is checked only when one happens"]
     pre --> scope{"Open findings in the current repository?"}
     scope -- yes --> overview
     scope -- no --> pick["repos: you pick one with findings"] --> overview
@@ -125,9 +126,9 @@ For each cluster the skill comes to one conclusion and puts it to you with one r
 
 | Situation | Recommendation |
 |---|---|
-| Machine or setup cause | Route an issue to the repository that defines the setup if you name one. Otherwise, the skill presents the cluster without an issue. |
-| The cause shows in two or more repositories, or its file or rule lives in something shared | Issue in the repository that owns it, found by lookup, not in the repositories that observed it |
-| A `blocked` finding that still stands (a resolved blocker is dismissed) | Issue |
+| Machine or setup cause | Hand it over to the repository that defines the setup if you name one. Otherwise, the skill presents the cluster without a hand-over. |
+| The cause shows in two or more repositories, or its file or rule lives in something shared | Hand-over to the repository that owns it, found by lookup, not to the repositories that observed it |
+| A `blocked` finding that still stands (a resolved blocker is dismissed) | Hand-over |
 | A group that resembles two or more earlier dismissals | Exception for the agents, so the reports stop |
 | A handled cause comes back (`recurrence: returned`) | The handling did not hold: a stronger change, not the same again |
 | Accepted trade-off, decided elsewhere | Exception for the agents in `feedback.yaml` |
@@ -145,7 +146,7 @@ stateDiagram-v2
     [*] --> watching: cluster new
     watching --> watching: title or description updated
     watching --> watching: threshold doubled
-    watching --> issue: issue created
+    watching --> issue: cause handed over
     watching --> exception: exception written
     watching --> closed: judged settled
     issue --> watching: cause returned, observe again
@@ -160,7 +161,7 @@ You or the skill can update a cluster's title, description, status and threshold
 ```mermaid
 stateDiagram-v2
     [*] --> open: submit
-    open --> addressed: address, with a note such as the issue link
+    open --> addressed: address, with a note such as the reference of the hand-over
     addressed --> purged: address, once retention_days has elapsed
     purged --> [*]
     note right of purged
@@ -171,24 +172,35 @@ stateDiagram-v2
 
 `retention_days` defaults to 365. An addressed finding and its note stay readable for at least that long. After writing its note, `address` deletes expired findings outside watched clusters. It also removes clusters that are no longer watched once they have no findings left and their last update is outside the retention period. With `0`, deletion can happen during the same call. Otherwise an eligible record stays until a later `address`.
 
-### Creating an issue
+### Handing over a cause
+
+The status `issue` of a cluster means handed over, in whatever way. The way is the setting `handoff` of `feedback.yaml`, by default and per repository; the executable validates it (`check`) and prints the one that applies at the end of `summary --repo`, and the skill carries it out.
 
 ```mermaid
 flowchart LR
-    ctx["Read AGENTS.md, recent issues, why/ of the owner"] --> dup["Search open issues for a duplicate"]
-    dup -- "plausible match" --> comment["Propose a comment instead"]
-    dup -- "none" --> draft["Draft: problem, frequency, evidence as facts, change, how to verify"]
+    way["summary --repo of the owner: handoff line names the way"] --> ctx["Read AGENTS.md and why/ of the owner"]
+    ctx --> draft["Draft: problem, frequency, evidence as facts, change, how to verify"]
     draft --> privacy["Privacy check of every sentence"]
     privacy --> confirm{"You confirm the exact text"}
-    confirm -- yes --> create["Create the issue in the owning repository"]
-    create --> handover["address the findings with the issue URL as note"]
+    confirm -- yes --> carry["Carry out the configured way"]
+    carry --> record["address the findings with the returned reference as note"]
 ```
 
-An issue contains only what is in the repository: no paths outside it, no customer names, no secrets, not even the names of environment variables.
+| `via` | Precondition, checked only now | What happens | Reference |
+|---|---|---|---|
+| `github` (default) | `gh`, signed in | Search the open issues for a duplicate and propose a comment on a match, else create an issue in the owning repository | Issue URL |
+| `gitlab` | `glab`, signed in | The same, with the project path taken from the remote of the checkout | Issue URL |
+| `file` | None | One Markdown file in the directory `handoff` of the data directory | File path |
+| `session` | The agent can start a session or subagent | A separate session gets the text as its brief; otherwise the text is shown for you to pass on | Session name |
+| `custom` | What the instructions name | The skill follows `handoff.instructions` | What the target returned |
+
+When a command of a tracker's client fails, the skill reads the client's own help and adapts; it never falls back to another way without asking.
+
+A hand-over contains only what is in the repository, in every way: no paths outside it, no customer names, no secrets, not even the names of environment variables.
 
 ### What needs your yes
 
-Creating or commenting on an issue (with the final text shown), every change to `feedback.yaml` (with the diff), and any correction of the skill's assignments. The skill never closes an issue.
+Every hand-over and every comment on an existing issue (with the final text shown), every change to `feedback.yaml` (with the diff), and any correction of the skill's assignments. The skill never closes what a hand-over created.
 
 ## Where things live
 
@@ -197,7 +209,7 @@ Creating or commenting on an issue (with the final text shown), every change to 
 | Executable, server and commands | `src/` (`mcp.rs` protocol, `tools.rs` submit, `store.rs` file, `cli.rs` commands, `config.rs`) |
 | Text agents read | `src/resources/instructions.txt`, `src/resources/tools.json` |
 | Review skill | [`skills/agent-feedback-review/SKILL.md`](../skills/agent-feedback-review/SKILL.md) |
-| Your configuration and data | `feedback.yaml` and `data/findings.jsonl` in the data directory |
+| Your configuration and data | `feedback.yaml` and `data/findings.jsonl` in the data directory, and `handoff/` for the hand-overs of the way `file` |
 | Why the product is as it is | [`why/`](../why/README.md): requirements (`REQ`), decisions (`DEC`), components (`COMP`) |
 
 ## Decisions that shape the product
@@ -214,6 +226,7 @@ Creating or commenting on an issue (with the final text shown), every change to 
 | [DEC-0009](../why/decisions/DEC-0009.yaml) | A handled cause is judged by its return, not by a verdict. |
 | [DEC-0010](../why/decisions/DEC-0010.yaml) | Every iteration records the version and the setup it was collected under. |
 | [DEC-0011](../why/decisions/DEC-0011.yaml) | Significance is taught in the instructions, not asked for in a field. |
+| [DEC-0013](../why/decisions/DEC-0013.yaml) | The hand-over of a cause is configuration with presets and a free-form way. |
 
 ## Known limits
 

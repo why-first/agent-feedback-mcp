@@ -1,0 +1,8 @@
+id: DEC-0013
+name: The Hand-Over Is Configuration With Presets and a Free-Form Way
+context: >-
+  The review skill knew one way to hand over a cause that needs a change: an issue created with the client of one tracker. Users work on other hosts and with other trackers, some want the work started directly and some want the hand-overs collected locally for their own tooling.
+decision: >-
+  How a cause is handed over is a setting of the configuration with a default and an override per repository. It names one of a few presets, whose steps the review skill carries (an issue on GitHub or GitLab, a file in the data directory, a separate agent session), or the custom way, which follows instructions the user wrote as free text. Other trackers go through the custom way until a preset is added under the same key. The executable validates and reports the setting and never performs a hand-over. Whatever the hand-over returns as a reference becomes the note of the addressed findings, and the cluster status issue means handed over.
+rationale: >-
+  A hand-over is carried out by the agent that runs the review, which already has the clients, the sign-ins and the user's confirmation, so a new way costs a section of text and no code. Code per tracker in the executable would need network access and credentials, against the rule that the server opens no connection and writes to no repository, and would grow with every tracker. A skill without a setting would have to guess the way or ask in every review. Presets keep the common cases to one word and make their steps testable text, and the free-form way covers the rest without a release.

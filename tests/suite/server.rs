@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::Path;
 
+use agent_feedback_mcp::config::Config;
 use agent_feedback_mcp::mcp;
 use serde_json::{Value, json};
 
@@ -272,4 +273,20 @@ fn the_instructions_say_why_feedback_is_wanted_and_what_is_worth_reporting() {
     ] {
         assert!(plain.contains(part), "{part}");
     }
+}
+
+// @verifies REQ-0031
+#[test]
+fn the_hand_over_is_not_part_of_what_agents_are_told() {
+    let fixture = Fixture::new();
+    let configured = "handoff:\n  via: custom\n  instructions: Call the intake script.\n";
+    let told = |config: &str| {
+        let server = fixture.server(config);
+        (server.instructions(), server.guide().unwrap())
+    };
+    assert_eq!(told(configured), told(""));
+    assert_eq!(
+        Config::parse(configured).unwrap().setup(),
+        Config::default().setup()
+    );
 }

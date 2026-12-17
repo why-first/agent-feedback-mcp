@@ -1,4 +1,5 @@
-//! The local configuration: which kinds of findings exist, which topics agents leave out and where feedback is off.
+//! The local configuration: which kinds of findings exist, which topics agents leave out, where feedback is off and
+//! how the review hands over a cause.
 //!
 //! `~/.agent-feedback-mcp/feedback.yaml` (or `$AGENT_FEEDBACK_MCP_HOME/feedback.yaml`) is optional; without it the
 //! defaults apply.
@@ -53,6 +54,57 @@ pub struct Kind {
     pub hint: String,
 }
 
+/// The ways in which the review hands over a cause that needs a change, by the name the configuration uses.
+pub const WAYS: [(&str, Via); 5] = [
+    ("github", Via::Github),
+    ("gitlab", Via::Gitlab),
+    ("file", Via::File),
+    ("session", Via::Session),
+    ("custom", Via::Custom),
+];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Via {
+    Github,
+    Gitlab,
+    File,
+    Session,
+    Custom,
+}
+
+impl Via {
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        WAYS.iter()
+            .find(|(_, via)| *via == self)
+            .map_or("", |(name, _)| name)
+    }
+}
+
+/// How the review hands over a cause. The server only validates and reports it; the review skill acts on it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Handoff {
+    pub via: Via,
+    /// What to do for [`Via::Custom`]; for a preset an addition to its steps, or empty.
+    pub instructions: String,
+}
+
+impl Default for Handoff {
+    fn default() -> Handoff {
+        Handoff {
+            via: Via::Github,
+            instructions: String::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Override {
+    name: String,
+    enabled: Option<bool>,
+    handoff: Option<Handoff>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
     /// Whether feedback is collected in repositories without an override.
@@ -63,7 +115,9 @@ pub struct Config {
     pub exceptions: Vec<String>,
     /// Minimum age of an addressed finding before `address` can delete it; 0 allows immediate deletion.
     pub retention_days: u32,
-    overrides: Vec<(String, bool)>,
+    /// How a cause is handed over in repositories without an override.
+    pub handoff: Handoff,
+    overrides: Vec<Override>,
 }
 
 impl Default for Config {
@@ -81,6 +135,7 @@ impl Default for Config {
             ),
             exceptions: Vec::new(),
             retention_days: DEFAULT_RETENTION_DAYS,
+            handoff: Handoff::default(),
             overrides: Vec::new(),
         }
     }
@@ -152,6 +207,9 @@ impl Config {
             }
             _ => bail!("retention_days must be a number of days"),
         }
+        if let Some(handoff) = handoff(&document["handoff"], "handoff", false)? {
+            config.handoff = handoff;
+        }
         config.overrides = overrides(&document["repos"])?;
         Ok(config)
     }
@@ -161,8 +219,26 @@ impl Config {
     pub fn is_enabled(&self, identity: &str) -> bool {
         self.overrides
             .iter()
-            .find(|(key, _)| identity::matches(identity, key))
-            .map_or(self.enabled, |(_, enabled)| *enabled)
+            .filter(|entry| identity::matches(identity, &entry.name))
+            .find_map(|entry| entry.enabled)
+            .unwrap_or(self.enabled)
+    }
+
+    /// How a cause is handed over for the repository with this identity: its own way as a whole, else the default.
+    #[must_use]
+    pub fn handoff_for(&self, identity: &str) -> &Handoff {
+        self.overrides
+            .iter()
+            .filter(|entry| identity::matches(identity, &entry.name))
+            .find_map(|entry| entry.handoff.as_ref())
+            .unwrap_or(&self.handoff)
+    }
+
+    /// The repositories that deviate from the default hand-over, as configured.
+    pub fn handoff_overrides(&self) -> impl Iterator<Item = (&str, &Handoff)> {
+        self.overrides
+            .iter()
+            .filter_map(|entry| Some((entry.name.as_str(), entry.handoff.as_ref()?)))
     }
 
     /// A short fingerprint of what shapes the reports an agent makes, the kinds with their hints and the exceptions,
@@ -242,7 +318,35 @@ fn exceptions(value: &Yaml) -> Result<Vec<String>> {
         .collect()
 }
 
-fn overrides(value: &Yaml) -> Result<Vec<(String, bool)>> {
+/// The hand-over under `key`. A repository names its way; the default may leave it out.
+fn handoff(value: &Yaml, key: &str, via_required: bool) -> Result<Option<Handoff>> {
+    match value {
+        Yaml::BadValue | Yaml::Null => return Ok(None),
+        Yaml::Hash(_) => {}
+        _ => bail!("{key} must be a mapping with via and instructions"),
+    }
+    let names = || WAYS.map(|(name, _)| name).join(", ");
+    let via = match &value["via"] {
+        Yaml::BadValue | Yaml::Null if !via_required => Via::Github,
+        Yaml::String(name) => WAYS
+            .iter()
+            .find(|(way, _)| way == name)
+            .map(|(_, via)| *via)
+            .ok_or_else(|| anyhow!("{key}.via must be one of {}, not `{name}`", names()))?,
+        _ => bail!("{key}.via must be one of {}", names()),
+    };
+    let instructions = match &value["instructions"] {
+        Yaml::BadValue | Yaml::Null => String::new(),
+        Yaml::String(text) => text.trim().to_string(),
+        _ => bail!("{key}.instructions must be a text"),
+    };
+    if via == Via::Custom && instructions.is_empty() {
+        bail!("{key}.via custom needs {key}.instructions that say how a cause is handed over");
+    }
+    Ok(Some(Handoff { via, instructions }))
+}
+
+fn overrides(value: &Yaml) -> Result<Vec<Override>> {
     let map = match value {
         Yaml::BadValue | Yaml::Null => return Ok(Vec::new()),
         Yaml::Hash(map) => map,
@@ -251,10 +355,20 @@ fn overrides(value: &Yaml) -> Result<Vec<(String, bool)>> {
     map.iter()
         .map(|(key, settings)| {
             let name = key.as_str().unwrap_or_default();
-            match &settings["enabled"] {
-                Yaml::Boolean(enabled) if !name.is_empty() => Ok((name.to_string(), *enabled)),
+            let enabled = match &settings["enabled"] {
+                Yaml::BadValue | Yaml::Null => None,
+                Yaml::Boolean(enabled) => Some(*enabled),
                 _ => bail!("repos.{name}.enabled must be true or false"),
+            };
+            let handoff = handoff(&settings["handoff"], &format!("repos.{name}.handoff"), true)?;
+            if name.is_empty() || (enabled.is_none() && handoff.is_none()) {
+                bail!("repos.{name} needs enabled or handoff");
             }
+            Ok(Override {
+                name: name.to_string(),
+                enabled,
+                handoff,
+            })
         })
         .collect()
 }

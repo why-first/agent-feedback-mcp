@@ -164,7 +164,8 @@ The configuration is optional: the file `feedback.yaml` in the [data directory](
 | `kinds` | The kinds of findings by the lever you would pull: an id and a one-line hint each. `other` always exists and does not count. At most 12. |
 | `exceptions` | Short statements about topics that are decided or handled elsewhere. At most 10 of up to 160 characters. |
 | `retention_days` | Minimum age in days before `address` can delete an addressed finding or an empty cluster that is no longer watched. Default `365`, allowed range `0` to `36500`. With `0`, deletion can happen during the same call. |
-| `repos` | Switch feedback on or off for single repositories, by `owner/name` of the origin remote or by name alone, ignoring case. |
+| `handoff` | How the [review skill](#the-review-skill) hands over a cause that needs a change: `via` names the way, `instructions` is free text. Default `via: github`. See [Handing over a cause](#handing-over-a-cause). |
+| `repos` | Settings for single repositories, by `owner/name` of the origin remote or by name alone, ignoring case: `enabled` switches feedback on or off, `handoff` names the repository's own way. |
 
 A configuration that adds a kind, silences a topic and switches one repository off:
 
@@ -189,6 +190,34 @@ repos:
 - Exceptions are advice, not a filter. The server tells the agents not to report these topics, and it stores whatever they submit. If a finding on an excepted topic shows up anyway, refine the statement.
 - A repository with feedback switched off is answered with `disabled`, and the agent stops calling for the rest of the session. With `enabled: false` at the top and `enabled: true` under `repos` for single repositories, only those repositories report.
 - Run `agent-feedback-mcp check` after you edit the file: it validates it and shows what it holds. The MCP server reads the file when a session starts, so a change applies to the sessions started afterwards. `agent-feedback-mcp instructions` prints what a new agent would be told.
+
+### Handing over a cause
+
+When a review decides that a cause needs a change, the skill hands it over in the way `handoff.via` names:
+
+| `via` | What the skill does after you confirmed the exact text |
+|---|---|
+| `github` | Creates an issue in the repository that owns the cause with `gh`. It searches the open issues for a duplicate first and proposes a comment on a match. The default. |
+| `gitlab` | The same with `glab`. The project is taken from the remote of the checkout, so nested groups work. |
+| `file` | Writes the hand-over as one Markdown file into the directory `handoff` of the [data directory](#where-the-data-lives). Nothing leaves the machine. |
+| `session` | Starts a separate agent session or subagent with the text as its brief, when the agent that runs the skill can do that. Otherwise it says so and shows the text for you to pass on. |
+| `custom` | Follows `handoff.instructions`, your own text: for example append a JSON record that conforms to a schema file you name, call a script, or use the client of another tracker. |
+
+```yaml
+handoff:
+  via: custom
+  instructions: Append the hand-over as one JSON line to the file that the team's intake script reads.
+repos:
+  example-org/tooling:
+    handoff:
+      via: gitlab
+```
+
+- `instructions` is required for `custom`. For a preset it is an optional addition to its steps, for example a label every issue gets.
+- A `handoff` under `repos` replaces the default one as a whole, instructions included, and has to name its `via`.
+- Other trackers go through `custom` for now.
+- The executable never hands anything over: it validates the setting (`check`) and prints the way that applies to a repository at the end of `summary --repo`, where the skill reads it. Agents are not told about it at `submit`, so it costs no tokens in their sessions.
+- For every way the skill shows the exact text first and waits for your yes, and the text contains only what is in the repository.
 
 ## Where the data lives
 
@@ -232,7 +261,7 @@ helped (keep as is): count | what
 
 The commands that change something take finding ids from `findings`, which prints one first line per finding with its id, for example `483b1d381.1 | example-org/app | 2026-12-09 | #12 | open`. Cluster ids look like `c1`.
 
-- `summary` shows how many iterations there were and how many were smooth, then ranks the places that caused open findings by count and worst consequence, with their kinds. The top of that list is the first thing to change. It also lists what helped, which should survive a cleanup, and names the watched clusters in one line.
+- `summary` shows how many iterations there were and how many were smooth, then ranks the places that caused open findings by count and worst consequence, with their kinds. With `--repo` it ends with a `handoff:` line, the [way in which a cause of that repository is handed over](#handing-over-a-cause), followed by the instructions when there are any. The top of that list is the first thing to change. It also lists what helped, which should survive a cleanup, and names the watched clusters in one line.
 - `findings` lists the findings with their ids, evidence and proposed change, and the note of an addressed one. It shows open ones unless you ask for others. With `--brief` it prints one line per finding (id, repository, consequence, kind, place, the start of the evidence and the cluster), which is enough to sort a long list before you read the evidence of the findings that matter. With `--places` it groups them by place instead, one line per place with the count, the worst consequence, the kinds and the repositories, so the list stays short across all repositories. Only one of `--brief`, `--places` and `--json` can be given.
 - `kinds` shows how often each kind was chosen, with the share and the day of last use, purged findings included. It shows whether `other` is overused and which kinds nobody chooses.
 - `repos` lists the repositories that have open findings, the most affected first.
@@ -299,7 +328,7 @@ An iteration is named by the repository's origin remote, so the findings of a jo
 
 ## The review skill
 
-[`skills/agent-feedback-review`](skills/agent-feedback-review/SKILL.md) evaluates the findings in a dialog. It starts in one repository but always matches against the clusters and findings of all of them, so a cause that sits in something shared is noticed. It first assigns new findings to the clusters you already watch, offers the findings that look like noise (`noticed`, single, in no cluster, and not too new to have recurred) as one block to dismiss, suggests an exception for the agents when a group resembles earlier dismissals, then clusters the rest, and for each cluster that is due it puts one recommendation with one reason to you, which you confirm or change: an issue in the repository that owns the cause, an exception, a dismissal, or watching it until it recurs often enough to be due. Watched clusters below their threshold are not discussed again. It also proposes changes to the kinds and the exceptions of `feedback.yaml` from the counts of `kinds`, and merges findings files that your workflows collected elsewhere with `import`. An issue contains only what is in the repository: no paths outside it, no customer names and no secrets, not even the names of environment variables. Copy or link the folder into the skills folder of your agent, for example `~/.claude/skills/`. A link to the folder of your installation stays current when the installation is updated: `$(brew --prefix)/share/agent-feedback-mcp/skills/<skill>` with Homebrew, `share/agent-feedback-mcp/skills/<skill>` of the profile with Nix. The release archive holds the same folder, for a copy by hand.
+[`skills/agent-feedback-review`](skills/agent-feedback-review/SKILL.md) evaluates the findings in a dialog. It starts in one repository but always matches against the clusters and findings of all of them, so a cause that sits in something shared is noticed. It first assigns new findings to the clusters you already watch, offers the findings that look like noise (`noticed`, single, in no cluster, and not too new to have recurred) as one block to dismiss, suggests an exception for the agents when a group resembles earlier dismissals, then clusters the rest, and for each cluster that is due it puts one recommendation with one reason to you, which you confirm or change: a hand-over to the repository that owns the cause (an issue by default, see [Handing over a cause](#handing-over-a-cause)), an exception, a dismissal, or watching it until it recurs often enough to be due. Watched clusters below their threshold are not discussed again. It also proposes changes to the kinds and the exceptions of `feedback.yaml` from the counts of `kinds`, and merges findings files that your workflows collected elsewhere with `import`. A hand-over contains only what is in the repository: no paths outside it, no customer names and no secrets, not even the names of environment variables. Copy or link the folder into the skills folder of your agent, for example `~/.claude/skills/`. A link to the folder of your installation stays current when the installation is updated: `$(brew --prefix)/share/agent-feedback-mcp/skills/<skill>` with Homebrew, `share/agent-feedback-mcp/skills/<skill>` of the profile with Nix. The release archive holds the same folder, for a copy by hand.
 
 ## Privacy
 

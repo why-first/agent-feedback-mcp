@@ -1,0 +1,9 @@
+id: REQ-0031
+name: The Hand-Over of a Cause Is a Setting
+area: config
+description: >-
+  The configuration names the way in which the review hands over a cause that needs a change: github, which is the default, gitlab, file, session or custom, with instructions as free text that the custom way requires and that a preset takes as an addition. A repository may name its own way, which then replaces the default one as a whole, instructions included. The summary of one repository ends with the way that applies to it and its instructions. The server only validates and reports the setting: it performs no hand-over, and the setting is not part of what agents are told when they submit.
+rationale: The product works with any coding agent and any Git host, and not every user wants an issue even where there is a tracker. The review skill reads the effective way from the summary instead of parsing the configuration itself, and working agents pay no tokens for a setting that only the review uses.
+decisions:
+- DEC-0004
+- DEC-0013

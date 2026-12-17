@@ -24,7 +24,21 @@ exceptions: []
 # 0 allows deletion in the same call. The maximum is 36500.
 retention_days: 365
 
-# Switch feedback on or off for single repositories, by `owner/name` of the origin remote or by name only.
+# How the review skill hands over a cause that needs a change. `via` is github (an issue created with gh), gitlab (an
+# issue created with glab), file (a Markdown file in the `handoff` directory of the data directory), session (a
+# separate agent session that gets the text as its brief) or custom. `instructions` is free text: required for
+# custom, where it says what to do, and for a preset an optional addition to its steps.
+handoff:
+  via: github
+  instructions: ""
+  # via: custom
+  # instructions: Append the hand-over as one JSON line to the file that the team's intake script reads.
+
+# Settings for single repositories, by `owner/name` of the origin remote or by name only: switch feedback on or off
+# with `enabled`, or name the repository's own `handoff`, which replaces the one above as a whole.
 repos: {}
-  # why-first/why-mcp:
+  # example-org/scratch:
   #   enabled: false
+  # example-org/tooling:
+  #   handoff:
+  #     via: gitlab
