@@ -1,0 +1,11 @@
+id: REQ-0032
+name: The Review Skill Names the Executable Version It Needs
+area: distribution
+description: >-
+  The review skill names the oldest executable version whose commands it uses and stops in its first step with that version when the installed executable reports an older one; a build from source, which reports 0.1.0, passes. A change to the skill that uses a command added since the latest release raises that version to the next release, which is the next minor version while releases are 0.x, as the release plan raises the minor version for new features. The README points readers to the skill of the release they installed, not to the file on main.
+rationale: >-
+  The installations ship the skill of a release with its executable, but a copy of the skill from main can be ahead of the latest release and would fail on a command the executable rejects in every review. Naming the version turns that into one clear message at the start. The next minor version is a lower bound that also holds when a release becomes the step to 1.0.0.
+decisions:
+- DEC-0001
+test_exemption: >-
+  The version check is a step that the agent running the skill carries out, and which version is the next release is known only to the release plan; no assertion of this repository can exercise either.

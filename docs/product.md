@@ -101,7 +101,7 @@ You start the dialog by invoking the skill, for example with `/agent-feedback-re
 
 ```mermaid
 flowchart TD
-    start(["/agent-feedback-review"]) --> pre["Preconditions: executable, merge collected files with import; what a hand-over needs is checked only when one happens"]
+    start(["/agent-feedback-review"]) --> pre["Preconditions: executable at the version the skill names, merge collected files with import; what a hand-over needs is checked only when one happens"]
     pre --> scope{"Open findings in the current repository?"}
     scope -- yes --> overview
     scope -- no --> pick["repos: you pick one with findings"] --> overview
