@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use crate::config::{Config, Handoff};
 use crate::identity::{self, Identity};
 use crate::store::{
-    CLUSTER_STATUSES, Cluster, ClusterUpdate, Dataset, Finding, Iteration, WATCHING,
+    CLUSTER_STATUSES, Cluster, ClusterUpdate, Dataset, Finding, Iteration, UNASSIGNED, WATCHING,
 };
 use crate::tools::{CONSEQUENCES, Server};
 
@@ -249,7 +249,7 @@ impl Filter {
         status
             && self.kind.as_ref().is_none_or(|kind| &finding.kind == kind)
             && self.cluster.as_ref().is_none_or(|cluster| {
-                finding.cluster.as_deref().unwrap_or("none") == cluster.as_str()
+                finding.cluster.as_deref().unwrap_or(UNASSIGNED) == cluster.as_str()
             })
             && self
                 .place
@@ -802,11 +802,11 @@ pub fn cluster_set_arguments(args: &[String]) -> Result<(String, ClusterUpdate)>
     Ok((id, update))
 }
 
-/// The arguments of `assign`: a cluster id and at least one finding id.
+/// The arguments of `assign`: a cluster id or `none`, then at least one finding id.
 pub fn assign_arguments(args: &[String]) -> Result<(String, Vec<String>)> {
-    let (cluster, ids) = split_first(args, "a cluster id")?;
+    let (cluster, ids) = split_first(args, "a cluster id or none")?;
     if ids.is_empty() || ids.iter().any(|id| id.starts_with("--")) {
-        bail!("give at least one finding id after the cluster id");
+        bail!("give at least one finding id after the cluster id or none");
     }
     Ok((cluster, ids.to_vec()))
 }

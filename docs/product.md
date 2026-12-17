@@ -107,7 +107,7 @@ flowchart TD
     scope -- no --> pick["repos: you pick one with findings"] --> overview
     overview["Overview: summary, helped list, clusters line"] --> match
     match["Match: clusters of all repositories, handled ones included, against the unassigned findings of all repositories"] --> assign
-    assign["Assign findings to known clusters, say so in one line"] --> noise["Noise first: noticed singletons, one line each, one yes"] --> group
+    assign["Assign findings to known clusters and report the assignments"] --> correct["Apply corrections, using assign none to return findings to the unassigned list"] --> noise["Noise first: noticed singletons, one line each, one yes"] --> group
     group["Group the rest by cause, rank by count and worst consequence"] --> more{"A due cluster or new group left?"}
     more -- yes --> rec["Present it and recommend one action using the rules below"]
     rec --> answer{"Your answer"}
@@ -157,6 +157,8 @@ stateDiagram-v2
 You or the skill can update a cluster's title, description, status and threshold with `cluster set`, keeping its ID and assigned findings. Each update records a new write time. Whether a handled cluster's cause came back is the `recurrence:` line that `clusters --status all` shows for every cluster that is no longer watched: `returned` at the first new finding after the change, `held` once as many iterations passed without one as three times the iterations per hit before the change, `calm` in between. It reports counts and no verdict on whether a change was good (DEC-0009).
 
 ### What happens to a finding
+
+The latest `assign` determines a finding's cluster. Use `assign none ID...` to return findings to the unassigned list and remove them from their former cluster's count and recurrence.
 
 ```mermaid
 stateDiagram-v2

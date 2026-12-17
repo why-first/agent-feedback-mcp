@@ -1,7 +1,7 @@
 //! The collected findings: one JSON Lines file in the local data directory.
 //!
 //! A line is an iteration with its findings, a note that findings are addressed, a cluster, an assignment of findings
-//! to a cluster, or the tally of purged findings by kind. Only `address` can rewrite the file.
+//! to a cluster or to none, or the tally of purged findings by kind. Only `address` can rewrite the file.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs::{self, OpenOptions};
@@ -19,6 +19,7 @@ const FILE: &str = "findings.jsonl";
 
 pub const CLUSTER_STATUSES: [&str; 4] = ["watching", "issue", "exception", "closed"];
 pub const WATCHING: &str = "watching";
+pub const UNASSIGNED: &str = "none";
 pub const DEFAULT_THRESHOLD: usize = 10;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -377,7 +378,11 @@ impl Store {
             } else if record.get("assign").is_some() {
                 let cluster = text(&record, "assign");
                 for id in strings(&record, "findings") {
-                    assigned.insert(id, cluster.clone());
+                    if cluster == UNASSIGNED {
+                        assigned.remove(&id);
+                    } else {
+                        assigned.insert(id, cluster.clone());
+                    }
                 }
             } else if let Some(tally) = record.get("tally") {
                 dataset.tally.extend(tallies(tally));
@@ -476,10 +481,12 @@ impl Store {
         Ok(cluster.id)
     }
 
-    /// Assign findings to a cluster; a finding belongs to the cluster it was assigned to last.
+    /// Assign findings to a cluster or clear their assignment with `none`.
     pub fn assign(&self, cluster: &str, ids: &[String]) -> Result<()> {
         let dataset = self.load()?;
-        require_cluster(&dataset, cluster)?;
+        if cluster != UNASSIGNED {
+            require_cluster(&dataset, cluster)?;
+        }
         require_known(&dataset, ids)?;
         self.append(&json!({"ts": timestamp(), "assign": cluster, "findings": ids}))
     }

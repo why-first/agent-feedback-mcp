@@ -894,6 +894,59 @@ fn the_json_of_a_handled_cluster_carries_its_recurrence() {
     );
 }
 
+// @verifies REQ-0021
+// @verifies REQ-0029
+#[test]
+fn assign_none_clears_a_handled_clusters_hit_and_allows_reassignment() {
+    let fixture = Fixture::new();
+    handled_cluster(&fixture, &[("2026-02-01", true)]);
+    let command = |arguments: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_agent-feedback-mcp"))
+            .args(arguments)
+            .env("AGENT_FEEDBACK_MCP_HOME", fixture.dir.path())
+            .output()
+            .unwrap()
+    };
+    let run = |arguments: &[&str]| {
+        let output = command(arguments);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let clusters = || parsed(&run(&["clusters", "--status", "all", "--json"]));
+    let before = clusters();
+    assert_eq!(before[0]["iterations"], 3);
+    assert_eq!(before[0]["recurrence"]["state"], "returned");
+
+    let failed = command(&["assign", "none", "a0.1", "unknown.1"]);
+    assert!(!failed.status.success());
+    assert!(String::from_utf8_lossy(&failed.stderr).contains("unknown finding id: unknown.1"));
+    assert_eq!(clusters(), before);
+
+    assert_eq!(run(&["assign", "none", "a0.1"]), "unassigned 1 findings\n");
+    let unassigned = parsed(&run(&["findings", "--cluster", "none", "--json"]));
+    assert_eq!(unassigned.as_array().unwrap().len(), 1);
+    assert_eq!(unassigned[0]["id"], "a0.1");
+    assert!(unassigned[0]["cluster"].is_null());
+
+    let after = clusters();
+    assert_eq!(after.as_array().unwrap().len(), 1);
+    assert_eq!(after[0]["id"], "c1");
+    assert_eq!(after[0]["iterations"], 2);
+    assert_eq!(after[0]["recurrence"]["state"], "calm");
+    assert_eq!(after[0]["recurrence"]["after_hits"], 0);
+    assert_eq!(after[0]["recurrence"]["unassigned"], 1);
+
+    assert_eq!(
+        run(&["assign", "c1", "a0.1"]),
+        "assigned 1 findings to c1\n"
+    );
+    assert_eq!(clusters(), before);
+}
+
 // @verifies REQ-0029
 #[test]
 fn a_handled_cluster_names_the_findings_since_the_change_that_no_cluster_has_taken() {

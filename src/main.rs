@@ -5,7 +5,7 @@ use std::process::ExitCode;
 use agent_feedback_mcp::cli::{self, Filter};
 use agent_feedback_mcp::config::{self, Config};
 use agent_feedback_mcp::mcp;
-use agent_feedback_mcp::store::Store;
+use agent_feedback_mcp::store::{Store, UNASSIGNED};
 use agent_feedback_mcp::tools::Server;
 use anyhow::{Context, Result};
 
@@ -30,8 +30,8 @@ Usage:
       Create a watched cluster and print its id; the threshold is the number of iterations at which it is due (10)
   agent-feedback-mcp cluster set ID [--title TEXT] [--about TEXT] [--status S] [--threshold N]
       Update at least one of the cluster's title, description, status and threshold
-  agent-feedback-mcp assign CLUSTER ID...
-      Assign findings to a cluster
+  agent-feedback-mcp assign CLUSTER|none ID...
+      Assign findings to a cluster or return them to the unassigned findings
   agent-feedback-mcp kinds [--repo NAME|PATH] [--json]
       Count how often each kind was chosen, purged findings included
       With --json, findings, clusters and kinds print one JSON document instead of text
@@ -195,6 +195,9 @@ fn cluster(args: &[String]) -> Result<String> {
 fn assign(args: &[String]) -> Result<String> {
     let (cluster, ids) = cli::assign_arguments(args)?;
     Store::new().assign(&cluster, &ids)?;
+    if cluster == UNASSIGNED {
+        return Ok(format!("unassigned {} findings\n", ids.len()));
+    }
     Ok(format!("assigned {} findings to {cluster}\n", ids.len()))
 }
 
