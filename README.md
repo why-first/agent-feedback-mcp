@@ -202,7 +202,7 @@ The commands read the findings of every repository unless you narrow them with `
 
 ```bash
 agent-feedback-mcp summary [--repo NAME|PATH] [--since DAY]
-agent-feedback-mcp findings [--repo NAME|PATH] [--since DAY] [--status open|addressed|all] [--kind KIND] [--where TEXT] [--cluster ID|none] [--brief|--json]
+agent-feedback-mcp findings [--repo NAME|PATH] [--since DAY] [--status open|addressed|all] [--kind KIND] [--where TEXT] [--cluster ID|none] [--brief|--places|--json]
 agent-feedback-mcp kinds [--repo NAME|PATH] [--json]
 agent-feedback-mcp repos
 agent-feedback-mcp clusters [--repo NAME|PATH] [--status watching|issue|exception|closed|all] [--json]
@@ -233,7 +233,7 @@ helped (keep as is): count | what
 The commands that change something take finding ids from `findings`, which prints one first line per finding with its id, for example `483b1d381.1 | example-org/app | 2026-12-09 | #12 | open`. Cluster ids look like `c1`.
 
 - `summary` shows how many iterations there were and how many were smooth, then ranks the places that caused open findings by count and worst consequence, with their kinds. The top of that list is the first thing to change. It also lists what helped, which should survive a cleanup, and names the watched clusters in one line.
-- `findings` lists the findings with their ids, evidence and proposed change, and the note of an addressed one. It shows open ones unless you ask for others. With `--brief` it prints one line per finding (id, repository, consequence, kind, place, the start of the evidence and the cluster), which is enough to sort a long list before you read the evidence of the findings that matter. `--brief` and `--json` cannot be combined.
+- `findings` lists the findings with their ids, evidence and proposed change, and the note of an addressed one. It shows open ones unless you ask for others. With `--brief` it prints one line per finding (id, repository, consequence, kind, place, the start of the evidence and the cluster), which is enough to sort a long list before you read the evidence of the findings that matter. With `--places` it groups them by place instead, one line per place with the count, the worst consequence, the kinds and the repositories, so the list stays short across all repositories. Only one of `--brief`, `--places` and `--json` can be given.
 - `kinds` shows how often each kind was chosen, with the share and the day of last use, purged findings included. It shows whether `other` is overused and which kinds nobody chooses.
 - `repos` lists the repositories that have open findings, the most affected first.
 

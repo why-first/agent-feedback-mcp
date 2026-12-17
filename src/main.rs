@@ -21,8 +21,8 @@ Usage:
       Print the instructions and the description of submit, with the configured kinds and exceptions
   agent-feedback-mcp summary [--repo NAME|PATH] [--since DAY]
       Count iterations and open findings by place, kind and consequence
-  agent-feedback-mcp findings [--repo NAME|PATH] [--since DAY] [--status open|addressed|all] [--kind KIND] [--where TEXT] [--cluster ID|none] [--brief|--json]
-      List findings with their ids (default: open ones)
+  agent-feedback-mcp findings [--repo NAME|PATH] [--since DAY] [--status open|addressed|all] [--kind KIND] [--where TEXT] [--cluster ID|none] [--brief|--places|--json]
+      List findings with their ids (default: open ones), or with --places their places with counts and repositories
   agent-feedback-mcp clusters [--repo NAME|PATH] [--status watching|issue|exception|closed|all] [--json]
       List the clusters of recurring causes with their count against the threshold (default: watching ones)
   agent-feedback-mcp cluster new TITLE --about TEXT [--threshold N]
@@ -75,13 +75,16 @@ fn main() -> ExitCode {
         Some("findings") => {
             let (rest, json) = cli::json_flag(rest);
             let (rest, brief) = cli::brief_flag(&rest);
+            let (rest, places) = cli::places_flag(&rest);
             Filter::parse(&rest).and_then(|f| {
-                if json && brief {
-                    anyhow::bail!("--brief and --json cannot be combined");
+                if usize::from(json) + usize::from(brief) + usize::from(places) > 1 {
+                    anyhow::bail!("--brief, --places and --json cannot be combined");
                 }
                 let dataset = Store::new().load()?;
                 Ok(if json {
                     cli::findings_json(&dataset, &f)
+                } else if places {
+                    cli::findings_by_place(&dataset, &f)
                 } else if brief {
                     cli::findings_brief(&dataset, &f)
                 } else {

@@ -224,35 +224,51 @@ pub fn summary(dataset: &Dataset, filter: &Filter) -> String {
     out
 }
 
-fn open_findings(open: &[&Finding]) -> String {
-    let mut places: BTreeMap<&str, Vec<&Finding>> = BTreeMap::new();
-    for finding in open {
-        places.entry(&finding.place).or_default().push(finding);
+/// The findings of one place, with the repositories they came from.
+struct Place<'a> {
+    name: &'a str,
+    count: usize,
+    worst: usize,
+    kinds: Vec<&'a str>,
+    repos: Vec<&'a str>,
+}
+
+/// The places of the findings, ranked by count, then worst consequence.
+fn places<'a>(findings: impl Iterator<Item = (&'a str, &'a Finding)>) -> Vec<Place<'a>> {
+    let mut grouped: BTreeMap<&str, Place> = BTreeMap::new();
+    for (repo, finding) in findings {
+        let place = grouped.entry(&finding.place).or_insert_with(|| Place {
+            name: &finding.place,
+            count: 0,
+            worst: 0,
+            kinds: Vec::new(),
+            repos: Vec::new(),
+        });
+        place.count += 1;
+        place.worst = place.worst.max(severity(&finding.consequence));
+        if !place.kinds.contains(&finding.kind.as_str()) {
+            place.kinds.push(&finding.kind);
+        }
+        if !place.repos.contains(&repo) {
+            place.repos.push(repo);
+        }
     }
-    let mut places: Vec<(&str, Vec<&Finding>)> = places.into_iter().collect();
-    let worst = |findings: &[&Finding]| {
-        findings
-            .iter()
-            .map(|f| severity(&f.consequence))
-            .max()
-            .unwrap_or_default()
-    };
-    places.sort_by(|a, b| (b.1.len(), worst(&b.1), a.0).cmp(&(a.1.len(), worst(&a.1), b.0)));
+    let mut places: Vec<Place> = grouped.into_values().collect();
+    places.sort_by(|a, b| (b.count, b.worst, a.name).cmp(&(a.count, a.worst, b.name)));
+    places
+}
+
+fn open_findings(open: &[&Finding]) -> String {
     let mut out =
         String::from("open findings by place: where | count | worst consequence | kinds\n");
-    for (place, findings) in &places {
-        let mut kinds: Vec<&str> = Vec::new();
-        for finding in findings {
-            if !kinds.contains(&finding.kind.as_str()) {
-                kinds.push(&finding.kind);
-            }
-        }
+    for place in places(open.iter().map(|f| ("", *f))) {
         let _ = writeln!(
             out,
-            "  {place} | {} | {} | {}",
-            findings.len(),
-            CONSEQUENCES[worst(findings)],
-            kinds.join(", ")
+            "  {} | {} | {} | {}",
+            place.name,
+            place.count,
+            CONSEQUENCES[place.worst],
+            place.kinds.join(", ")
         );
     }
     let mut by_kind: BTreeMap<&str, usize> = BTreeMap::new();
@@ -851,6 +867,29 @@ pub fn findings_brief(dataset: &Dataset, filter: &Filter) -> String {
     }
 }
 
+/// The findings that match the filter grouped by place, one line each with the count, the worst consequence, the
+/// kinds and the repositories, so the list grows with the places, not with the findings.
+#[must_use]
+pub fn findings_by_place(dataset: &Dataset, filter: &Filter) -> String {
+    let places = places(selected(dataset, filter).map(|(i, f)| (i.repo.as_str(), f)));
+    if places.is_empty() {
+        return "no findings\n".to_string();
+    }
+    let mut out = String::from("where | count | worst consequence | kinds | repositories\n");
+    for place in places {
+        let _ = writeln!(
+            out,
+            "  {} | {} | {} | {} | {}",
+            place.name,
+            place.count,
+            CONSEQUENCES[place.worst],
+            place.kinds.join(", "),
+            place.repos.join(", ")
+        );
+    }
+    out
+}
+
 /// The findings that match the filter as a JSON array, one object each.
 #[must_use]
 pub fn findings_json(dataset: &Dataset, filter: &Filter) -> String {
@@ -888,6 +927,14 @@ pub fn brief_flag(args: &[String]) -> (Vec<String>, bool) {
     let rest: Vec<String> = args.iter().filter(|a| *a != "--brief").cloned().collect();
     let brief = rest.len() != args.len();
     (rest, brief)
+}
+
+/// `--places` anywhere in the arguments of `findings`, and the other arguments.
+#[must_use]
+pub fn places_flag(args: &[String]) -> (Vec<String>, bool) {
+    let rest: Vec<String> = args.iter().filter(|a| *a != "--places").cloned().collect();
+    let places = rest.len() != args.len();
+    (rest, places)
 }
 
 /// `--json` anywhere in the arguments of a listing, and the other arguments.

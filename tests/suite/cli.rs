@@ -940,7 +940,46 @@ fn findings_can_be_listed_one_line_each_for_sorting() {
 
 // @verifies REQ-0014
 #[test]
-fn brief_and_json_cannot_be_combined() {
+fn findings_can_be_grouped_by_place_across_repositories() {
+    let fixture = Fixture::new();
+    filled(&fixture);
+    let b = fixture.checkout("b", Some("https://github.com/example-org/beta"));
+    submit(
+        &mut fixture.server(""),
+        &b,
+        &json!({"findings": [with("stale-context", "AGENTS.md", "noticed")]}),
+    )
+    .unwrap();
+    let ids = open_ids(&fixture);
+    fixture
+        .store()
+        .assign(
+            &fixture.store().create_cluster("c", "about", None).unwrap(),
+            &ids[2..3],
+        )
+        .unwrap();
+    let dataset = fixture.store().load().unwrap();
+    assert_eq!(
+        cli::findings_by_place(
+            &dataset,
+            &Filter::parse(&args(&["--cluster", "none"])).unwrap()
+        ),
+        "where | count | worst consequence | kinds | repositories\n  \
+         AGENTS.md | 3 | rework | stale-context, missing-context | example-org/alpha, example-org/beta\n  \
+         release.yml | 1 | blocked | late-failure | example-org/beta\n"
+    );
+    assert_eq!(
+        cli::findings_by_place(
+            &dataset,
+            &Filter::parse(&args(&["--kind", "nope"])).unwrap()
+        ),
+        "no findings\n"
+    );
+}
+
+// @verifies REQ-0014
+#[test]
+fn listing_formats_cannot_be_combined() {
     let fixture = Fixture::new();
     filled(&fixture);
     let output = std::process::Command::new(env!("CARGO_BIN_EXE_agent-feedback-mcp"))
@@ -953,6 +992,7 @@ fn brief_and_json_cannot_be_combined() {
         .unwrap();
     assert_eq!(output.status.code(), Some(1));
     assert!(
-        String::from_utf8_lossy(&output.stderr).contains("--brief and --json cannot be combined")
+        String::from_utf8_lossy(&output.stderr)
+            .contains("--brief, --places and --json cannot be combined")
     );
 }
