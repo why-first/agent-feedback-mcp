@@ -60,7 +60,7 @@ sequenceDiagram
 
 | Field | Meaning |
 |---|---|
-| `repo` | Absolute path of the folder the agent worked in. The server names the repository from it (origin remote as `owner/name`, else the folder name). |
+| `repo` | Absolute path of the folder the agent worked in. The server names the repository from it: host and full path of the origin remote, else of the only remote, else the folder name. |
 | `ref` | Issue number, else commit hash. |
 | `smooth` | `true` when nothing noteworthy got in the way; then no findings. |
 | `findings` | One to five, most costly first. Each has `kind`, `where`, `consequence`, `evidence`, `change`. |
@@ -85,7 +85,7 @@ One JSON line per iteration, appended; the same file also holds lines for what y
 ```json
 {"id":"5c1a9e0d1","ts":"2026-12-11T09:30:00Z","client":"claude-code","session":"5c1a9e0d",
  "version":"0.1.0","setup":"3f9a07c1",
- "repo":"example-org/app","ref":"#456","smooth":false,
+ "host":"github.com","repo":"example-org/app","ref":"#456","smooth":false,
  "findings":[{"id":"5c1a9e0d1.1","kind":"late-failure","where":"pre-push file-size rule",
    "consequence":"rework","evidence":"Rule failed at push, after the work.","change":"Run the rule in pre-commit."}],
  "helped":["for_files"]}
@@ -212,6 +212,18 @@ Every hand-over and every comment on an existing issue (with the final text show
 | Your configuration and data | `feedback.yaml` and `data/findings.jsonl` in the data directory, and `handoff/` for the hand-overs of the way `file` |
 | Why the product is as it is | [`why/`](../why/README.md): requirements (`REQ`), decisions (`DEC`), components (`COMP`) |
 
+`repo` is the full path of the remote, every parent group included, and `host` its host; `host` is `null` for a checkout that is named by its folder. Listings show the path and put the host in front only when the same path exists on several hosts. A name typed for a repository is its trailing path segments up to `host/path`, and a name that several repositories carry is refused with the candidates.
+
+A line written before hosts were stored has no `host` and the last two path segments as `repo`. It is not rewritten:
+
+```mermaid
+flowchart TD
+    old["Line without host, repo: subgroup/name"] --> q{"Repositories with a host whose path ends with it"}
+    q -- exactly one --> join["Counted to that repository at every read"]
+    q -- none --> own["Listed as subgroup/name; --repo with a folder of the checkout finds it"]
+    q -- several --> apart["Listed as subgroup/name; selected by exactly that name"]
+```
+
 ## Decisions that shape the product
 
 | Decision | In short |
@@ -227,10 +239,13 @@ Every hand-over and every comment on an existing issue (with the final text show
 | [DEC-0010](../why/decisions/DEC-0010.yaml) | Every iteration records the version and the setup it was collected under. |
 | [DEC-0011](../why/decisions/DEC-0011.yaml) | Significance is taught in the instructions, not asked for in a field. |
 | [DEC-0013](../why/decisions/DEC-0013.yaml) | The hand-over of a cause is configuration with presets and a free-form way. |
+| [DEC-0014](../why/decisions/DEC-0014.yaml) | A repository is the host and full path of its remote, with the host stored apart. |
 
 ## Known limits
 
 - `where` is free text, so one cause appears under many spellings. Grouping is the skill's job; the server does not match by wording (DEC-0003, REQ-0005).
 - A returned cause shows as `returned` only after the review has assigned the new finding to its cluster; until then the `recurrence:` line names the unassigned findings since the change.
+- A line without a host is counted to a repository of the same name on another host when only that one reports later (DEC-0014).
+- A remote whose path has a single segment (`git@host:project.git`) names no repository; the checkout is named by its folder.
 - Agents get nothing back from `submit` except `ok`: they do not learn that a cause is known or handled.
 - There is no verdict whether a change helped, and no autonomous change of a repository. The collected data is too thin yet to support either; `recurrence` is the first step.

@@ -49,7 +49,7 @@ It is the only tool on purpose: every tool definition costs tokens in every sess
 
 Report friction that another agent would likely encounter too, including machine and setup problems. Leave out own slips that no document could have prevented and findings that cost no real effort unless they show a wrong document or rule.
 
-`submit` also takes the absolute path of the repository folder (`repo`), a reference to the iteration (`ref`, a commit hash or an issue number) and at most two things that `helped` and should stay as they are. The server adds the time, the client name and the session, and names the repository by the `owner/name` of its origin remote, or by the name of its folder when the checkout has no remote.
+`submit` also takes the absolute path of the repository folder (`repo`), a reference to the iteration (`ref`, a commit hash or an issue number) and at most two things that `helped` and should stay as they are. The server adds the time, the client name and the session, and [names the repository](#how-a-repository-is-named) by the remote of the checkout.
 
 The instructions of the server tell the agent to call `submit` once for each finished issue, before it pushes, also when nothing got in the way: a smooth iteration is data too, because it makes the rate of friction computable. When rework or a failing hook causes new friction afterwards, the agent calls it again with the same `ref` and only the new findings; every call is stored as its own iteration. Put the same rule into the instructions of your agents, for example: "Before pushing, call `submit` of the `agent-feedback` server with `repo` and `ref`."
 
@@ -165,7 +165,7 @@ The configuration is optional: the file `feedback.yaml` in the [data directory](
 | `exceptions` | Short statements about topics that are decided or handled elsewhere. At most 10 of up to 160 characters. |
 | `retention_days` | Minimum age in days before `address` can delete an addressed finding or an empty cluster that is no longer watched. Default `365`, allowed range `0` to `36500`. With `0`, deletion can happen during the same call. |
 | `handoff` | How the [review skill](#the-review-skill) hands over a cause that needs a change: `via` names the way, `instructions` is free text. Default `via: github`. See [Handing over a cause](#handing-over-a-cause). |
-| `repos` | Settings for single repositories, by `owner/name` of the origin remote or by name alone, ignoring case: `enabled` switches feedback on or off, `handoff` names the repository's own way. |
+| `repos` | Settings for single repositories, each under a [name of the repository](#how-a-repository-is-named): `enabled` switches feedback on or off, `handoff` names the repository's own way. |
 
 A configuration that adds a kind, silences a topic and switches one repository off:
 
@@ -219,6 +219,16 @@ repos:
 - The executable never hands anything over: it validates the setting (`check`) and prints the way that applies to a repository at the end of `summary --repo`, where the skill reads it. Agents are not told about it at `submit`, so it costs no tokens in their sessions.
 - For every way the skill shows the exact text first and waits for your yes, and the text contains only what is in the repository.
 
+## How a repository is named
+
+A repository is the host and the full path of the remote of its checkout, for example `gitlab.example` and `group/subgroup/name`, in lower case and without user, port and `.git`. Nothing of it is configured.
+
+- **Which remote.** `origin`; without one, the only remote of the checkout. A checkout without a remote, with several remotes of which none is `origin`, or with a remote that is a local path is named by its folder and has no host. A linked worktree and a folder inside a checkout are named like the checkout.
+- **What you see.** The path. The host is put in front, as `host/path`, only when your findings hold the same path on several hosts.
+- **What you type.** Wherever a repository is named, in `--repo` and as a key under `repos`, give its trailing path segments, ignoring case: `name`, `subgroup/name`, the full path, or `host/path`. `--repo` also takes the absolute path of a folder in the repository.
+- **A name that several repositories carry.** A command stops and lists them as `host/path`, so you repeat it with more of the name. A key under `repos` applies to every repository it names; when several keys name a repository, the one with the most segments decides each setting, so `gitlab.example/group/subgroup/name` overrules `name`.
+- **Findings stored before hosts were** have no host and only the last two path segments. They are never rewritten. When the findings are read, such a record is counted to the one repository with a host whose path ends with that name; `--repo` with a folder of a checkout also finds them before that checkout has reported anything new. When several repositories could be meant, the record stays listed under its stored name and is selected by exactly that name.
+
 ## Where the data lives
 
 Everything that belongs to your machine is in one directory: `feedback.yaml` and `data/findings.jsonl`. It is `~/.agent-feedback-mcp` unless the environment variable `AGENT_FEEDBACK_MCP_HOME` names another directory. The server, `submit` and every evaluation command use the same one.
@@ -227,7 +237,7 @@ Everything that belongs to your machine is in one directory: `feedback.yaml` and
 
 ## Evaluating the findings
 
-The commands read the findings of every repository unless you narrow them with `--repo`, which takes `owner/name`, the bare name, or the absolute path of a folder in the repository. `--since DAY` (`2026-11-29`) limits `summary` and `findings` to iterations from that day on, which shows whether a change held.
+The commands read the findings of every repository unless you narrow them with `--repo`, which takes a [name of the repository](#how-a-repository-is-named) or the absolute path of a folder in it. `--since DAY` (`2026-11-29`) limits `summary` and `findings` to iterations from that day on, which shows whether a change held.
 
 ```bash
 agent-feedback-mcp summary [--repo NAME|PATH] [--since DAY]
@@ -287,8 +297,8 @@ The [review skill](#the-review-skill) does the grouping and talks only about the
 
 `--json` makes `findings`, `clusters` and `kinds` print one JSON document instead of the text. The text is for people and skills and may change; the JSON keys are stable, and new keys may be added but none is renamed or removed.
 
-- `findings` is an array of objects with `id`, `repo`, `ts`, `ref`, `status` (`open` or `addressed`), `kind`, `consequence`, `where`, `evidence`, `change`, `note` (empty if none) and `cluster` (`null` if none).
-- `clusters` is an array with `id`, `status`, `title`, `description`, `threshold`, `iterations`, `worst`, `due` and `repos`.
+- `findings` is an array of objects with `id`, `repo` (the path), `host` (`null` if not known), `ts`, `ref`, `status` (`open` or `addressed`), `kind`, `consequence`, `where`, `evidence`, `change`, `note` (empty if none) and `cluster` (`null` if none).
+- `clusters` is an array with `id`, `status`, `title`, `description`, `threshold`, `iterations`, `worst`, `due` and `repos`, the repositories as the text shows them.
 - `kinds` is an object with `iterations`, `findings` and `kinds`, whose entries have `kind`, `findings`, `share_percent`, `last_used` (`null` if never chosen) and `configured`.
 - An empty result is `[]`.
 
@@ -324,7 +334,7 @@ aws s3 cp "$AGENT_FEEDBACK_MCP_HOME/data/findings.jsonl" "s3://bucket/feedback/$
 aws s3 cp "s3://bucket/feedback/$JOB_ID.jsonl" - | agent-feedback-mcp import -
 ```
 
-An iteration is named by the repository's origin remote, so the findings of a job and of your checkout of the same repository belong together.
+An iteration is [named by the remote of the repository](#how-a-repository-is-named), so the findings of a job and of your checkout of the same repository belong together.
 
 ## The review skill
 

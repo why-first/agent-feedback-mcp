@@ -85,6 +85,7 @@ fn an_iteration_is_stored_with_what_the_server_adds() {
     let records = lines(&fixture);
     assert_eq!(records.len(), 2);
     assert_eq!(records[0]["repo"], "example-org/demo");
+    assert_eq!(records[0]["host"], "github.com");
     assert_eq!(records[0]["client"], "codex");
     assert_eq!(records[0]["ref"], "abc123");
     assert_eq!(records[0]["smooth"], false);

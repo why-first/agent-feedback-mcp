@@ -1,12 +1,13 @@
 id: COMP-0001
 name: Configuration
-purpose: Decides which kinds of findings exist, which topics agents leave out, for which repositories feedback is on and how the review hands over a cause, and names a repository by its origin.
+purpose: Decides which kinds of findings exist, which topics agents leave out, for which repositories feedback is on and how the review hands over a cause, and names a repository by the host and path of its remote.
 scope:
 - Reads the optional configuration file and falls back to the defaults.
 - Validates kinds, exceptions, the retention period, the hand-over and repository settings against the limits.
 - Resolves the hand-over that applies to a repository.
 - Resolves the directory of the configuration and the data from the environment.
-- Names a checkout by the origin remote, also for a linked worktree, or by its folder.
+- Names a checkout by the host and path of its origin remote or its only remote, also for a linked worktree, or by its folder.
+- Decides which repositories a name or a key of the settings names, and which key decides a setting.
 out_of_scope:
 - description: Storing and reading the findings.
   owner: COMP-0002
@@ -25,3 +26,4 @@ requirements:
 - REQ-0025
 - REQ-0028
 - REQ-0031
+- REQ-0033

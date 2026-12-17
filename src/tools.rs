@@ -127,7 +127,7 @@ impl Server {
             bail!("repo must be the absolute path of the folder you worked in");
         }
         let identity = identity::of(Path::new(repo));
-        if !self.config.is_enabled(&identity) {
+        if !self.config.is_enabled(&identity.qualified()) {
             return Ok("disabled".to_string());
         }
         let reference = required(arguments, "ref")?;
@@ -158,7 +158,8 @@ impl Server {
                 "session": self.session,
                 "version": VERSION,
                 "setup": self.config.setup(),
-                "repo": identity,
+                "repo": identity.path,
+                "host": identity.host(),
                 "ref": reference,
                 "smooth": smooth,
                 "findings": findings,

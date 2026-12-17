@@ -1,0 +1,8 @@
+id: REQ-0034
+name: Records Without a Host Stay With Their Repository
+area: store
+description: >-
+  An iteration or a tally stored without a host, as the last two path segments of the remote, is counted to the one repository with a host whose path ends with that name, each time the findings are read and without rewriting the stored record. When no repository or more than one could be meant, the record stays a repository of its own under the stored name, is listed and is selected by exactly that name. A checkout that has no record with a host yet also selects the records stored under the last two segments of its path, unless they may belong to another repository in the findings. A name of a single segment is a folder name and is never counted to another repository.
+rationale: Findings collected before hosts were stored, and files imported from older executables, must stay readable and attributable without a migration, and the findings file is rewritten for purging only.
+decisions:
+- DEC-0014

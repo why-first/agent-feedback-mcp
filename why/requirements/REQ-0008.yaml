@@ -1,6 +1,8 @@
 id: REQ-0008
-name: Repositories Are Named by Origin
+name: Repositories Are Named by the Host and Path of Their Remote
 area: config
 description: >-
-  A repository is named by the owner and name of the origin remote of its checkout, also for a linked worktree or a folder inside it, or by its folder name when there is no remote, and a setting names it by owner and name or by name alone, ignoring case.
-rationale: The same repository must get the same name in every checkout and on every machine.
+  A repository is named by the host and the full path of the origin remote of its checkout, every parent group included and without user, port and the .git ending, in lower case; this also holds for a linked worktree and a folder inside the checkout. Without an origin remote, the only remote of the checkout names it. A checkout without a remote, with several remotes of which none is the origin, or with a remote that is a local path is named by its folder and has no host. The host is stored next to the path. A repository is shown by its path, with the host in front only when the findings hold the same path on several hosts.
+rationale: The same repository must get the same name in every checkout and on every machine, and two repositories must never share one. The last two path segments are not enough for that, since hosts nest groups and the same path exists on several hosts, and a tracker client needs the full path to address the project.
+decisions:
+- DEC-0014

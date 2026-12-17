@@ -1,0 +1,8 @@
+id: REQ-0033
+name: A Name Selects One Repository
+area: config
+description: >-
+  A name given to a command or as a key of the repository settings names a repository by its trailing path segments, from the last one up to the full path with the host in front, ignoring case. A command that narrows to a name which several repositories in the findings carry stops with an error that lists them with host and path, unless the name is exactly one of them. A key of the settings applies to every repository it names, and among several keys that name a repository the one with the most segments decides each setting. The hand-over shown for a name is the one of the repository the name resolves to.
+rationale: Short names keep commands and settings readable where they are unambiguous, and a wrong guess between two repositories would mix their findings or apply the wrong setting, so the person decides by typing more of the name.
+decisions:
+- DEC-0014

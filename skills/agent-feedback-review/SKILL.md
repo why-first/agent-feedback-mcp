@@ -22,7 +22,7 @@ You are the one who knows what to do. For every cluster you reach a conclusion a
 1. **Preconditions.** `agent-feedback-mcp --version` must work and print version **0.8.0** or later, compared number by number; this skill uses commands that older executables lack. A build from source prints 0.1.0 and has the commands of its source: accept it. Otherwise tell the user what is missing, or that this skill needs `agent-feedback-mcp` 0.8.0 or later while the installed one is older, so they update the executable or use the skill of their installed release, and stop; do not install anything. What a hand-over needs is checked only when one is about to happen (see "Hand over a cause"). When the user has findings files that workflows collected elsewhere, merge them first with `agent-feedback-mcp import FILE` (or `-` for standard input); it skips known iterations.
 2. **Choose the scope.** Start with the repository of the working folder: `agent-feedback-mcp summary --repo <absolute path of the working folder>` (an absolute folder path names its repository, also inside worktrees and subfolders).
    - With open findings: continue with it. Matching and grouping in steps 4 and 5 still look at all repositories.
-   - Without any: run `agent-feedback-mcp repos`, show the list, let the user pick one (name it by the `owner/name` shown), and continue with that repository only. If the list is empty, say there is nothing to review and stop.
+   - Without any: run `agent-feedback-mcp repos`, show the list, let the user pick one (name it as shown, with the host in front where the list shows one), and continue with that repository only. If the list is empty, say there is nothing to review and stop.
    - `summary --repo` ends with a `handoff:` line, the way in which a cause of that repository is handed over. Ignore it until a hand-over is about to happen.
 3. **Overview.** Show `summary --repo REPO` in two or three lines: iterations, smooth rate, the top places and the `clusters:` line (watched, due, closest to due). Do not discuss watched clusters that are not due; name them only when the user asks (`clusters`). Note the `helped (keep as is)` list; no change may remove what is listed there.
 4. **Match, then cluster.** Run `clusters --status all` (without `--repo`, so a cluster seen in another repository is matched too, and handled clusters as well), `findings --brief --repo REPO --cluster none`, and `findings --places --cluster none`, the unassigned findings of all repositories grouped by place, to see whether the same cause shows up elsewhere. Sort from these lists; for a place that matters, list its findings (`findings --brief --where TEXT --cluster none`), and read the full evidence (`findings --where TEXT`, with the other filters) only for the groups you present.
@@ -50,7 +50,7 @@ You are the one who knows what to do. For every cluster you reach a conclusion a
    - Propose removing a kind that was hardly or never used over many iterations; say how many iterations the count covers.
    - A kind names the lever to pull, a consequence the cost. Point out a kind that only restates a consequence.
    - Always validate with `check`.
-7. **Repository switch.** When the smooth rate is high (for example above 90% over at least 20 iterations) and few findings are open, offer `repos: OWNER/NAME: enabled: false`.
+7. **Repository switch.** When the smooth rate is high (for example above 90% over at least 20 iterations) and few findings are open, offer `repos: NAME: enabled: false`, with the repository named as `repos` shows it.
 8. **Close.** Report what was done per cluster. For clusters with status `issue` or `exception`, the `recurrence:` line of `clusters --status all` shows whether the problem came back after the change (`returned`, `calm`, `held`): say so.
 
 ## Who owns the cause
@@ -64,7 +64,7 @@ The hand-over goes where the change has to be made, which is not always where th
 
 ## Hand over a cause
 
-1. **Way.** Run `agent-feedback-mcp summary --repo NAME` with the name of the repository that owns the cause. Its `handoff:` line names the way, and each way has a section of that name below. The lines under `handoff instructions:`, when present, are the user's own text: for the way `custom` they are the way itself, for the others an addition that you follow where it does not contradict the rules of this skill. Read only the section of that way below, and check its precondition now. Never ask for something the way does not need.
+1. **Way.** Run `agent-feedback-mcp summary --repo NAME` for the repository that owns the cause, with the absolute path of its checkout when there is one, else with its name. When the command answers that the name names several repositories, it lists them as `host/path`: repeat it with the one that is meant, and ask the user when you cannot tell. Its `handoff:` line names the way, and each way has a section of that name below. The lines under `handoff instructions:`, when present, are the user's own text: for the way `custom` they are the way itself, for the others an addition that you follow where it does not contradict the rules of this skill. Read only the section of that way below, and check its precondition now. Never ask for something the way does not need.
 2. **Context.** Read the owning repository's instructions for agents or its contributing guide (for example `AGENTS.md`, `CLAUDE.md` or `CONTRIBUTING.md`) and, when the repository has a `why/` folder and the Why MCP is available, the Why MCP (`for_files`, `neighbors`, `search` by the repository name) for the components and requirements the cause touches. Reference those by id.
 3. **Draft.** Title: the problem, not the solution. Body: the problem; how often it occurred, how many iterations, the worst consequence; the evidence rewritten as facts about the repository; the proposed change; the affected documents, components and requirements by repository-relative path or id; what would show that it is fixed. Write in the language the repository uses for such texts, English if unclear.
 4. **Privacy check.** Apply "What a hand-over may contain" to every sentence, then search the draft for `/Users/`, `/home/`, `~/`, drive letters and UNC paths, email addresses and `@` mentions, host names, IP addresses, `://`, upper-case names with underscores, and long random-looking strings. Fix every hit. Tell the user the check was done.
@@ -76,7 +76,7 @@ When the way cannot be carried out (its precondition fails, or the repository ha
 
 ### Way `github`
 
-- **Precondition.** `gh auth status` succeeds, and the repository's name has the form `OWNER/NAME`. A name without `OWNER/` has no remote and so no issues; say so.
+- **Precondition.** `gh auth status` succeeds, and the repository's name is a path `OWNER/NAME`. A name without `OWNER/` has no remote and so no issues; say so. On a host other than `github.com` (the `host` of the finding in `findings --json`), pass `HOST/OWNER/NAME` wherever `OWNER/NAME` stands below.
 - **Shape.** `gh issue list --repo OWNER/NAME --state all --limit 10` shows the language and shape of recent issues.
 - **Duplicates.** `gh issue list --repo OWNER/NAME --state open --search "TERMS"`. On a plausible match, propose a comment on it instead of a new issue and show the comment text; after a yes, `gh issue comment NUMBER --repo OWNER/NAME --body-file -` with the text on standard input.
 - **Create.** `gh issue create --repo OWNER/NAME --title "TITLE" --body-file -` with the body on standard input.
@@ -84,7 +84,7 @@ When the way cannot be carried out (its precondition fails, or the repository ha
 
 ### Way `gitlab`
 
-- **Project.** The stored repository name holds only the last two parts of the project's path, which is wrong for a project in nested groups. Take the full path from the remote of a checkout of the owning repository (`git -C CHECKOUT remote get-url origin`) and pass it as `PROJECT` below, as `GROUP/SUBGROUP/NAME` or as the URL itself; both forms are accepted. Without a checkout, ask the user for the full path.
+- **Project.** `PROJECT` below is the repository's name, the full path of the project (`GROUP/SUBGROUP/NAME`), and `HOST` the `host` of its findings in `findings --json`. Findings stored by an older executable have no `host` and only the last two parts of the path: then take both from the remote of a checkout of the owning repository (`git -C CHECKOUT remote get-url origin`), or ask the user.
 - **Precondition.** `glab auth status --hostname HOST` succeeds for the host of that remote.
 - **Shape.** `glab issue list --repo PROJECT --all --per-page 10` shows the language and shape of recent issues.
 - **Duplicates.** `glab issue list --repo PROJECT --search "TERMS"`, which lists open issues. On a plausible match, propose a comment on it instead of a new issue and show the comment text; after a yes, `glab issue note NUMBER --repo PROJECT --message "TEXT"`.

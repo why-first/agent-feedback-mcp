@@ -1,6 +1,7 @@
 use std::fs;
 
 use agent_feedback_mcp::config::DEFAULT_RETENTION_DAYS;
+use agent_feedback_mcp::identity::Identity;
 use agent_feedback_mcp::store::ClusterUpdate;
 use serde_json::json;
 
@@ -261,7 +262,11 @@ fn address_tallies_the_kinds_of_the_deleted_findings() {
         (count("late-failure"), count("tool-gap")),
         (Some(1), Some(1))
     );
-    assert!(tally.iter().all(|t| t.repo == "demo" && t.last.len() == 20));
+    assert!(
+        tally
+            .iter()
+            .all(|t| t.repo.qualified() == "demo" && t.last.len() == 20)
+    );
 }
 
 // @verifies REQ-0026
@@ -421,4 +426,85 @@ fn address_removes_an_expired_empty_cluster_even_with_no_expired_findings() {
     assert_eq!(store.load().unwrap().clusters.len(), 1);
     assert_eq!(store.address(&ids[..1], None, 365).unwrap(), 0);
     assert_eq!(store.load().unwrap().clusters, []);
+}
+
+fn stored(fixture: &Fixture, id: &str, host: Option<&str>, repo: &str) {
+    fixture
+        .store()
+        .append(&json!({"id": id, "ts": "2026-02-01T10:00:00Z", "host": host, "repo": repo, "ref": "#1",
+            "smooth": false, "findings": [{"id": format!("{id}.1"), "kind": "late-failure", "where": "gate",
+            "consequence": "rework", "evidence": "e", "change": "c"}]}))
+        .unwrap();
+}
+
+// @verifies REQ-0034
+#[test]
+fn a_record_without_a_host_counts_to_the_one_repository_its_name_ends() {
+    let fixture = Fixture::new();
+    fixture
+        .store()
+        .append(
+            &json!({"id": "old", "ts": "2026-01-01T10:00:00Z", "repo": "subgroup/name", "ref": "#1",
+            "smooth": true, "findings": []}),
+        )
+        .unwrap();
+    stored(&fixture, "folder", None, "name");
+    let alone = fixture.store().load().unwrap();
+    assert_eq!(alone.iterations[0].repo, Identity::new("", "subgroup/name"));
+    assert_eq!(alone.iterations[0].name, "subgroup/name");
+
+    stored(
+        &fixture,
+        "new",
+        Some("gitlab.example"),
+        "group/subgroup/name",
+    );
+    let path = fixture.data().join("findings.jsonl");
+    let before = fs::read_to_string(&path).unwrap();
+    let joined = fixture.store().load().unwrap();
+    let nested = Identity::new("gitlab.example", "group/subgroup/name");
+    assert_eq!(joined.iterations[0].repo, nested);
+    assert_eq!(joined.iterations[2].repo, nested);
+    assert_eq!(joined.iterations[0].name, "group/subgroup/name");
+    assert_eq!(joined.iterations[1].repo, Identity::new("", "name"));
+    assert_eq!(fs::read_to_string(&path).unwrap(), before);
+
+    stored(
+        &fixture,
+        "mirror",
+        Some("github.com"),
+        "group/subgroup/name",
+    );
+    let apart = fixture.store().load().unwrap();
+    let names: Vec<&str> = apart.iterations.iter().map(|i| i.name.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "subgroup/name",
+            "name",
+            "gitlab.example/group/subgroup/name",
+            "github.com/group/subgroup/name"
+        ]
+    );
+    assert_eq!(apart.repositories().len(), 4);
+}
+
+// @verifies REQ-0034
+#[test]
+fn the_tally_of_deleted_findings_keeps_the_host() {
+    let fixture = Fixture::new();
+    stored(
+        &fixture,
+        "new",
+        Some("gitlab.example"),
+        "group/subgroup/name",
+    );
+    let store = fixture.store();
+    assert_eq!(store.address(&["new.1".to_string()], None, 0).unwrap(), 1);
+    let tally = store.load().unwrap().tally;
+    assert_eq!(tally.len(), 1);
+    assert_eq!(
+        tally[0].repo,
+        Identity::new("gitlab.example", "group/subgroup/name")
+    );
 }

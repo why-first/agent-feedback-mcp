@@ -189,6 +189,7 @@ def main() -> None:
         assert "iterations: 3, smooth: 2 (66%)" in summary and "  ci.yml | 1 | extra-steps | slow-ci" in summary, summary
         assert run(binary, env, "repos").startswith("repository | open findings | last feedback\n  example-org/demo | 1 | "), "repos"
         assert run(binary, env, "summary", "--repo", str(demo / "src")) == summary + "handoff: file\n", "a folder names its repository"
+        assert run(binary, env, "summary", "--repo", "Demo") == summary + "handoff: file\n", "a name resolves to its repository"
         assert run(binary, env, "summary", "--since", "2999-01-01") == "no feedback collected yet\n", "since"
         listing = run(binary, env, "findings")
         identifier = listing.split(" | ", 1)[0]

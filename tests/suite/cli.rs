@@ -709,6 +709,7 @@ fn findings_are_printed_as_a_json_array_with_the_same_filters() {
     let first = &all[0];
     assert_eq!(first["id"], json!(id));
     assert_eq!(first["repo"], "example-org/alpha");
+    assert_eq!(first["host"], "github.com");
     assert_eq!(first["status"], "addressed");
     assert_eq!(first["note"], "issue 7");
     assert_eq!(first["cluster"], json!(cluster));
@@ -1027,4 +1028,103 @@ fn listing_formats_cannot_be_combined() {
         String::from_utf8_lossy(&output.stderr)
             .contains("--brief, --places and --json cannot be combined")
     );
+}
+
+fn stored(fixture: &Fixture, id: &str, host: Option<&str>, repo: &str) {
+    fixture
+        .store()
+        .append(&json!({"id": id, "ts": "2026-02-01T10:00:00Z", "host": host, "repo": repo, "ref": "#1",
+            "smooth": false, "findings": [{"id": format!("{id}.1"), "kind": "late-failure", "where": "gate",
+            "consequence": "rework", "evidence": "e", "change": "c"}]}))
+        .unwrap();
+}
+
+fn brief(fixture: &Fixture, repo: &str) -> anyhow::Result<String> {
+    let dataset = fixture.store().load().unwrap();
+    let filter = Filter::parse(&args(&["--repo", repo]))?.resolved(&dataset)?;
+    Ok(cli::findings_brief(&dataset, &filter))
+}
+
+// @verifies REQ-0033
+#[test]
+fn a_name_that_several_repositories_carry_is_refused_with_the_candidates() {
+    let fixture = Fixture::new();
+    stored(&fixture, "a", Some("gitlab.example"), "group/subgroup/name");
+    stored(&fixture, "b", Some("gitlab.example"), "other/subgroup/name");
+    stored(&fixture, "c", Some("github.com"), "group/subgroup/name");
+    assert_eq!(
+        cli::repos(&fixture.store().load().unwrap()),
+        "repository | open findings | last feedback\n  \
+        github.com/group/subgroup/name | 1 | 2026-02-01\n  \
+        gitlab.example/group/subgroup/name | 1 | 2026-02-01\n  \
+        other/subgroup/name | 1 | 2026-02-01\n"
+    );
+    assert_eq!(
+        brief(&fixture, "Subgroup/Name").unwrap_err().to_string(),
+        "Subgroup/Name names several repositories: github.com/group/subgroup/name, \
+        gitlab.example/group/subgroup/name, gitlab.example/other/subgroup/name; \
+        give more of the path or the host"
+    );
+    assert!(brief(&fixture, "group/subgroup/name").is_err());
+    let one = |repo: &str| brief(&fixture, repo).unwrap();
+    assert!(one("other/subgroup/name").starts_with("b.1 | other/subgroup/name | "));
+    assert!(one("GitLab.example/group/subgroup/name").starts_with("a.1 | gitlab.example/group/"));
+    assert_eq!(one("github.com/group/subgroup/name").lines().count(), 1);
+    assert_eq!(one("unknown"), "no findings\n");
+}
+
+// @verifies REQ-0033, REQ-0034
+#[test]
+fn a_name_stored_without_a_host_is_selected_by_exactly_that_name() {
+    let fixture = Fixture::new();
+    stored(&fixture, "old", None, "subgroup/name");
+    stored(&fixture, "a", Some("gitlab.example"), "group/subgroup/name");
+    stored(&fixture, "b", Some("gitlab.example"), "other/subgroup/name");
+    let old = brief(&fixture, "subgroup/name").unwrap();
+    assert!(old.starts_with("old.1 | subgroup/name | ") && old.lines().count() == 1);
+    assert!(brief(&fixture, "name").is_err());
+}
+
+// @verifies REQ-0034
+#[test]
+fn a_checkout_takes_along_what_was_stored_for_it_without_a_host() {
+    let fixture = Fixture::new();
+    stored(&fixture, "old", None, "subgroup/name");
+    let nested = fixture.checkout("nested", Some("git@gitlab.example:group/subgroup/name.git"));
+    let mirror = fixture.checkout("mirror", Some("git@github.com:other/subgroup/name.git"));
+    let by = |path: &Path| brief(&fixture, path.to_str().unwrap()).unwrap();
+    assert!(by(&nested).starts_with("old.1 | subgroup/name | "));
+    assert!(by(&mirror).starts_with("old.1 | subgroup/name | "));
+
+    stored(
+        &fixture,
+        "new",
+        Some("gitlab.example"),
+        "group/subgroup/name",
+    );
+    assert_eq!(by(&nested).lines().count(), 2);
+    assert!(by(&nested).starts_with("old.1 | group/subgroup/name | "));
+    assert_eq!(by(&mirror), "no findings\n");
+    assert_eq!(brief(&fixture, "subgroup/name").unwrap().lines().count(), 2);
+}
+
+// @verifies REQ-0033
+#[test]
+fn the_hand_over_applies_to_the_repository_a_name_resolves_to() {
+    let fixture = Fixture::new();
+    stored(&fixture, "a", Some("gitlab.example"), "group/subgroup/name");
+    let dataset = fixture.store().load().unwrap();
+    let filter = Filter::for_summary(&args(&["--repo", "Name"]))
+        .unwrap()
+        .resolved(&dataset)
+        .unwrap();
+    assert_eq!(
+        filter.repository().as_deref(),
+        Some("gitlab.example/group/subgroup/name")
+    );
+    let unknown = Filter::for_summary(&args(&["--repo", "Group/Else"]))
+        .unwrap()
+        .resolved(&dataset)
+        .unwrap();
+    assert_eq!(unknown.repository().as_deref(), Some("group/else"));
 }

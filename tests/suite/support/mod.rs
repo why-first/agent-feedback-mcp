@@ -34,11 +34,19 @@ impl Fixture {
 
     /// A folder with a `.git` directory whose origin remote is `remote`, if given.
     pub fn checkout(&self, name: &str, remote: Option<&str>) -> PathBuf {
+        let origin: Vec<(&str, &str)> = remote.iter().map(|url| ("origin", *url)).collect();
+        self.checkout_with_remotes(name, &origin)
+    }
+
+    /// A folder with a `.git` directory and the remotes `(name, url)`.
+    pub fn checkout_with_remotes(&self, name: &str, remotes: &[(&str, &str)]) -> PathBuf {
         let root = self.dir.path().join(name);
         fs::create_dir_all(root.join(".git")).unwrap();
-        let config = remote.map_or_else(String::new, |url| {
-            format!("[remote \"origin\"]\n\turl = {url}\n")
-        });
+        let sections: Vec<String> = remotes
+            .iter()
+            .map(|(remote, url)| format!("[remote \"{remote}\"]\n\turl = {url}\n"))
+            .collect();
+        let config = sections.concat();
         fs::write(root.join(".git/config"), config).unwrap();
         root
     }

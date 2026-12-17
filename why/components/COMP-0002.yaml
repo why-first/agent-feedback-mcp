@@ -7,6 +7,7 @@ scope:
 - Stores clusters, their assignments of findings, updates to their title, description, status and threshold, and the tally of purged findings by kind.
 - Merges the iterations of a findings file that are not yet known.
 - Formats the time of a record.
+- Counts records stored without a host to their repository when reading, and sets how each repository is shown.
 out_of_scope:
 - description: Deciding which findings are valid.
   owner: COMP-0003
@@ -27,3 +28,4 @@ requirements:
 - REQ-0024
 - REQ-0026
 - REQ-0028
+- REQ-0034

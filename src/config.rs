@@ -214,23 +214,33 @@ impl Config {
         Ok(config)
     }
 
-    /// Whether feedback is collected for the repository with this identity (see [`identity::of`]).
-    #[must_use]
-    pub fn is_enabled(&self, identity: &str) -> bool {
-        self.overrides
+    /// What the entries that name the repository `qualified` (see [`identity::Identity::qualified`]) set, the entry
+    /// that names most of it first.
+    fn settings<'a, T>(
+        &'a self,
+        qualified: &str,
+        setting: impl Fn(&'a Override) -> Option<T>,
+    ) -> Option<T> {
+        let mut entries: Vec<&Override> = self
+            .overrides
             .iter()
-            .filter(|entry| identity::matches(identity, &entry.name))
-            .find_map(|entry| entry.enabled)
+            .filter(|entry| identity::matches(qualified, &entry.name))
+            .collect();
+        entries.sort_by_key(|entry| std::cmp::Reverse(identity::specificity(&entry.name)));
+        entries.into_iter().find_map(setting)
+    }
+
+    /// Whether feedback is collected for the repository `qualified`.
+    #[must_use]
+    pub fn is_enabled(&self, qualified: &str) -> bool {
+        self.settings(qualified, |entry| entry.enabled)
             .unwrap_or(self.enabled)
     }
 
-    /// How a cause is handed over for the repository with this identity: its own way as a whole, else the default.
+    /// How a cause is handed over for the repository `qualified`: its own way as a whole, else the default.
     #[must_use]
-    pub fn handoff_for(&self, identity: &str) -> &Handoff {
-        self.overrides
-            .iter()
-            .filter(|entry| identity::matches(identity, &entry.name))
-            .find_map(|entry| entry.handoff.as_ref())
+    pub fn handoff_for(&self, qualified: &str) -> &Handoff {
+        self.settings(qualified, |entry| entry.handoff.as_ref())
             .unwrap_or(&self.handoff)
     }
 

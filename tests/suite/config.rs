@@ -185,3 +185,21 @@ fn an_unknown_way_and_a_custom_way_without_instructions_are_rejected() {
             .contains("repos.demo.handoff.via must be one of")
     );
 }
+
+// @verifies REQ-0033
+#[test]
+fn the_entry_that_names_most_of_a_repository_wins() {
+    let config = Config::parse(
+        "repos:\n  name:\n    enabled: false\n    handoff:\n      via: file\n  GitLab.example/group/subgroup/name:\n    enabled: true\n  subgroup/name:\n    handoff:\n      via: gitlab\n",
+    )
+    .unwrap();
+    assert!(config.is_enabled("gitlab.example/group/subgroup/name"));
+    assert!(!config.is_enabled("github.com/group/subgroup/name"));
+    assert!(!config.is_enabled("gitlab.example/other/name"));
+    assert!(config.is_enabled("gitlab.example/group/rename"));
+    assert_eq!(
+        config.handoff_for("github.com/group/subgroup/name").via,
+        Via::Gitlab
+    );
+    assert_eq!(config.handoff_for("github.com/other/name").via, Via::File);
+}

@@ -8,7 +8,7 @@ use anyhow::{Context, Result, anyhow, bail};
 use serde_json::{Value, json};
 
 use crate::config::{Config, Handoff};
-use crate::identity;
+use crate::identity::{self, Identity};
 use crate::store::{
     CLUSTER_STATUSES, Cluster, ClusterUpdate, Dataset, Finding, Iteration, WATCHING,
 };
@@ -30,9 +30,74 @@ pub enum Status {
     All,
 }
 
+/// The repository a command is narrowed to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Scope {
+    /// A name as typed: trailing segments of `host/path`.
+    Named(String),
+    /// The repositories a checkout or a name stands for in the findings.
+    Repositories(Vec<Identity>),
+}
+
+impl Scope {
+    fn takes(&self, repo: &Identity) -> bool {
+        match self {
+            Scope::Named(key) => identity::matches(&repo.qualified(), key),
+            Scope::Repositories(repos) => repos.contains(repo),
+        }
+    }
+
+    /// The scope as it applies to the findings: a name becomes the one repository it names, and a checkout takes
+    /// along what was stored for it before hosts were, unless that may belong to another repository as well.
+    fn resolved(self, known: &[&Identity]) -> Result<Scope> {
+        match self {
+            Scope::Named(key) => {
+                let mut named: Vec<&Identity> = known
+                    .iter()
+                    .copied()
+                    .filter(|repo| identity::matches(&repo.qualified(), &key))
+                    .collect();
+                if let Some(exact) = named
+                    .iter()
+                    .copied()
+                    .find(|repo| repo.qualified() == key.to_lowercase())
+                {
+                    named = vec![exact];
+                }
+                match named.as_slice() {
+                    [] => Ok(Scope::Named(key)),
+                    [only] => Ok(Scope::Repositories(vec![(*only).clone()])),
+                    several => bail!(
+                        "{key} names several repositories: {}; give more of the path or the host",
+                        several
+                            .iter()
+                            .map(|repo| repo.qualified())
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    ),
+                }
+            }
+            Scope::Repositories(mut repos) => {
+                if let [checkout] = repos.as_slice()
+                    && !known.contains(&checkout)
+                {
+                    let earlier: Vec<Identity> = known
+                        .iter()
+                        .filter(|old| checkout.continues(old))
+                        .filter(|old| !known.iter().any(|other| other.continues(old)))
+                        .map(|old| (*old).clone())
+                        .collect();
+                    repos.extend(earlier);
+                }
+                Ok(Scope::Repositories(repos))
+            }
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Filter {
-    pub repo: Option<String>,
+    pub repo: Option<Scope>,
     pub status: Status,
     pub kind: Option<String>,
     pub place: Option<String>,
@@ -56,11 +121,11 @@ fn options(args: &[String], allowed: &[&str]) -> Result<Vec<(String, String)>> {
 }
 
 /// A repository by name, or by the absolute path of a folder in it.
-fn repository(value: &str) -> String {
+fn repository(value: &str) -> Scope {
     if Path::new(value).is_absolute() {
-        identity::of(Path::new(value))
+        Scope::Repositories(vec![identity::of(Path::new(value))])
     } else {
-        value.to_string()
+        Scope::Named(value.to_string())
     }
 }
 
@@ -144,10 +209,31 @@ impl Filter {
         Ok(filter)
     }
 
+    /// The filter with its repository resolved against the findings; a name that several repositories carry is
+    /// refused with the candidates.
+    pub fn resolved(mut self, dataset: &Dataset) -> Result<Filter> {
+        self.repo = self
+            .repo
+            .map(|scope| scope.resolved(&dataset.repositories()))
+            .transpose()?;
+        Ok(self)
+    }
+
+    /// The repository the filter narrows to, as `host/path` or as it was typed.
+    #[must_use]
+    pub fn repository(&self) -> Option<String> {
+        match self.repo.as_ref()? {
+            Scope::Named(key) => Some(key.to_lowercase()),
+            Scope::Repositories(repos) => repos.first().map(Identity::qualified),
+        }
+    }
+
+    fn takes_repository(&self, repo: &Identity) -> bool {
+        self.repo.as_ref().is_none_or(|scope| scope.takes(repo))
+    }
+
     fn takes_iteration(&self, iteration: &Iteration) -> bool {
-        self.repo
-            .as_ref()
-            .is_none_or(|repo| identity::matches(&iteration.repo, repo))
+        self.takes_repository(&iteration.repo)
             && self
                 .since
                 .as_ref()
@@ -332,8 +418,8 @@ fn standings<'a>(dataset: &'a Dataset, filter: &Filter) -> Vec<Standing<'a>> {
                     continue;
                 }
                 standing.count += 1;
-                if !standing.repos.contains(&iteration.repo.as_str()) {
-                    standing.repos.push(&iteration.repo);
+                if !standing.repos.contains(&iteration.name.as_str()) {
+                    standing.repos.push(&iteration.name);
                 }
                 for finding in members {
                     standing.worst = standing.worst.max(severity(&finding.consequence));
@@ -371,11 +457,11 @@ impl Recurrence {
                 .iter()
                 .any(|f| f.cluster.as_deref() == Some(cluster.id.as_str()))
         };
-        let repos: Vec<&str> = dataset
+        let repos: Vec<&Identity> = dataset
             .iterations
             .iter()
             .filter(|i| hits(i))
-            .map(|i| i.repo.as_str())
+            .map(|i| &i.repo)
             .collect();
         if repos.is_empty() {
             return None;
@@ -384,7 +470,7 @@ impl Recurrence {
         for iteration in dataset
             .iterations
             .iter()
-            .filter(|i| repos.contains(&i.repo.as_str()))
+            .filter(|i| repos.contains(&&i.repo))
         {
             let side = if iteration.ts <= cluster.updated {
                 &mut before
@@ -604,12 +690,11 @@ fn kind_counts(dataset: &Dataset, config: &Config, filter: &Filter) -> Option<Ki
             entry.1 = entry.1.max(iteration.ts.get(..10).unwrap_or(&iteration.ts));
         }
     }
-    for tally in dataset.tally.iter().filter(|t| {
-        filter
-            .repo
-            .as_ref()
-            .is_none_or(|repo| identity::matches(&t.repo, repo))
-    }) {
+    for tally in dataset
+        .tally
+        .iter()
+        .filter(|t| filter.takes_repository(&t.repo))
+    {
         let entry = used.entry(&tally.kind).or_default();
         entry.0 += tally.count;
         entry.1 = entry.1.max(tally.last.get(..10).unwrap_or(&tally.last));
@@ -802,7 +887,7 @@ pub fn findings(dataset: &Dataset, filter: &Filter) -> String {
             out,
             "{} | {} | {} | {} | {}\n  kind: {} | consequence: {} | where: {}\n  evidence: {}\n  change: {}\n",
             finding.id,
-            iteration.repo,
+            iteration.name,
             iteration.ts.get(..10).unwrap_or(&iteration.ts),
             iteration.reference,
             if finding.addressed {
@@ -848,7 +933,7 @@ pub fn findings_brief(dataset: &Dataset, filter: &Filter) -> String {
             out,
             "{} | {} | {} | {} | {} | {}{}",
             finding.id,
-            iteration.repo,
+            iteration.name,
             finding.consequence,
             finding.kind,
             finding.place,
@@ -871,7 +956,7 @@ pub fn findings_brief(dataset: &Dataset, filter: &Filter) -> String {
 /// kinds and the repositories, so the list grows with the places, not with the findings.
 #[must_use]
 pub fn findings_by_place(dataset: &Dataset, filter: &Filter) -> String {
-    let places = places(selected(dataset, filter).map(|(i, f)| (i.repo.as_str(), f)));
+    let places = places(selected(dataset, filter).map(|(i, f)| (i.name.as_str(), f)));
     if places.is_empty() {
         return "no findings\n".to_string();
     }
@@ -897,7 +982,8 @@ pub fn findings_json(dataset: &Dataset, filter: &Filter) -> String {
         .map(|(iteration, finding)| {
             json!({
                 "id": finding.id,
-                "repo": iteration.repo,
+                "repo": iteration.repo.path,
+                "host": iteration.repo.host(),
                 "ts": iteration.ts,
                 "ref": iteration.reference,
                 "status": if finding.addressed { "addressed" } else { "open" },
@@ -950,7 +1036,7 @@ pub fn json_flag(args: &[String]) -> (Vec<String>, bool) {
 pub fn repos(dataset: &Dataset) -> String {
     let mut repos: BTreeMap<&str, (usize, &str)> = BTreeMap::new();
     for iteration in &dataset.iterations {
-        let entry = repos.entry(&iteration.repo).or_default();
+        let entry = repos.entry(&iteration.name).or_default();
         entry.0 += iteration.findings.iter().filter(|f| !f.addressed).count();
         entry.1 = iteration.ts.get(..10).unwrap_or(&iteration.ts);
     }

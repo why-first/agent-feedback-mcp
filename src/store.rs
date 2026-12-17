@@ -3,7 +3,7 @@
 //! A line is an iteration with its findings, a note that findings are addressed, a cluster, an assignment of findings
 //! to a cluster, or the tally of purged findings by kind. Only `address` can rewrite the file.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::PathBuf;
@@ -13,6 +13,7 @@ use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
 use crate::config;
+use crate::identity::Identity;
 
 const FILE: &str = "findings.jsonl";
 
@@ -60,7 +61,7 @@ pub struct ClusterUpdate {
 /// How often a kind was used by findings that have since been deleted.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tally {
-    pub repo: String,
+    pub repo: Identity,
     pub kind: String,
     pub count: usize,
     pub last: String,
@@ -74,7 +75,9 @@ pub struct Iteration {
     /// The version of the server and the fingerprint of the kinds and exceptions it was started with.
     pub version: String,
     pub setup: String,
-    pub repo: String,
+    pub repo: Identity,
+    /// How the repository is shown: its path, with the host in front when the path exists on several hosts.
+    pub name: String,
     pub reference: String,
     pub smooth: bool,
     pub findings: Vec<Finding>,
@@ -86,6 +89,20 @@ pub struct Dataset {
     pub iterations: Vec<Iteration>,
     pub clusters: Vec<Cluster>,
     pub tally: Vec<Tally>,
+}
+
+impl Dataset {
+    /// Every repository with an iteration or a count of deleted findings, each once.
+    #[must_use]
+    pub fn repositories(&self) -> Vec<&Identity> {
+        let repos: BTreeSet<&Identity> = self
+            .iterations
+            .iter()
+            .map(|i| &i.repo)
+            .chain(self.tally.iter().map(|t| &t.repo))
+            .collect();
+        repos.into_iter().collect()
+    }
 }
 
 pub struct Store {
@@ -155,6 +172,44 @@ fn strings(value: &Value, key: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
+fn identity(record: &Value) -> Identity {
+    Identity::new(&text(record, "host"), &text(record, "repo"))
+}
+
+/// Counts a record without a host to the one repository with a host that its name ends, so that what was stored
+/// under the last two path segments stays with its repository, then sets how each repository is shown.
+fn attribute(dataset: &mut Dataset) {
+    let known: Vec<Identity> = dataset.repositories().into_iter().cloned().collect();
+    let successor = |repo: &Identity| {
+        let mut candidates = known.iter().filter(|other| other.continues(repo));
+        match (candidates.next(), candidates.next()) {
+            (Some(only), None) => Some(only.clone()),
+            _ => None,
+        }
+    };
+    let repos = dataset
+        .iterations
+        .iter_mut()
+        .map(|i| &mut i.repo)
+        .chain(dataset.tally.iter_mut().map(|t| &mut t.repo));
+    for repo in repos {
+        if let Some(successor) = successor(repo) {
+            *repo = successor;
+        }
+    }
+    let known: Vec<Identity> = dataset.repositories().into_iter().cloned().collect();
+    for iteration in &mut dataset.iterations {
+        let shared = known
+            .iter()
+            .any(|other| other.path == iteration.repo.path && other.host != iteration.repo.host);
+        iteration.name = if shared {
+            iteration.repo.qualified()
+        } else {
+            iteration.repo.path.clone()
+        };
+    }
+}
+
 fn iteration(record: &Value) -> Option<Iteration> {
     let findings = record.get("findings").and_then(Value::as_array);
     Some(Iteration {
@@ -163,7 +218,8 @@ fn iteration(record: &Value) -> Option<Iteration> {
         client: text(record, "client"),
         version: text(record, "version"),
         setup: text(record, "setup"),
-        repo: text(record, "repo"),
+        repo: identity(record),
+        name: String::new(),
         reference: text(record, "ref"),
         smooth: record.get("smooth") == Some(&Value::Bool(true)),
         findings: findings
@@ -205,7 +261,7 @@ fn cluster(record: &Value) -> Cluster {
 }
 
 fn tallies(record: &Value) -> Vec<Tally> {
-    let repo = text(record, "repo");
+    let repo = identity(record);
     let Some(kinds) = record.get("kinds").and_then(Value::as_object) else {
         return Vec::new();
     };
@@ -344,6 +400,7 @@ impl Store {
                 .filter(|id| dataset.clusters.iter().any(|c| &c.id == *id))
                 .cloned();
         }
+        attribute(&mut dataset);
         dataset
     }
 
@@ -503,7 +560,7 @@ impl Store {
             return Ok(0);
         }
         let mut removed = 0;
-        let mut counted: BTreeMap<(String, String), (usize, String)> = BTreeMap::new();
+        let mut counted: BTreeMap<(Identity, String), (usize, String)> = BTreeMap::new();
         let mut kept = String::new();
         let mut keep_line = |record: &str| {
             kept.push_str(record);
@@ -524,7 +581,7 @@ impl Store {
                     keep_line(&record.to_string());
                 }
             } else if record.get("cluster").is_none() && record.get("assign").is_none() {
-                let repo = text(&record, "repo");
+                let repo = identity(&record);
                 let ts = text(&record, "ts");
                 if let Some(items) = record.get_mut("findings").and_then(Value::as_array_mut) {
                     let before = items.len();
@@ -544,7 +601,7 @@ impl Store {
                 keep_line(&record.to_string());
             }
         }
-        let mut repos: BTreeMap<&str, serde_json::Map<String, Value>> = BTreeMap::new();
+        let mut repos: BTreeMap<&Identity, serde_json::Map<String, Value>> = BTreeMap::new();
         for ((repo, kind), (count, last)) in &counted {
             repos
                 .entry(repo)
@@ -553,7 +610,8 @@ impl Store {
         }
         for (repo, kinds) in repos {
             keep_line(
-                &json!({"ts": timestamp(), "tally": {"repo": repo, "kinds": kinds}}).to_string(),
+                &json!({"ts": timestamp(), "tally": {"repo": repo.path, "host": repo.host(), "kinds": kinds}})
+                    .to_string(),
             );
         }
         for (cluster, members) in &retained {

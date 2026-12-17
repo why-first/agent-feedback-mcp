@@ -34,8 +34,9 @@ handoff:
   # via: custom
   # instructions: Append the hand-over as one JSON line to the file that the team's intake script reads.
 
-# Settings for single repositories, by `owner/name` of the origin remote or by name only: switch feedback on or off
-# with `enabled`, or name the repository's own `handoff`, which replaces the one above as a whole.
+# Settings for single repositories, by the trailing segments of the remote's path, from the name alone up to the full
+# path with the host in front (`gitlab.example/group/subgroup/name`); the key with the most segments wins. Switch
+# feedback on or off with `enabled`, or name the repository's own `handoff`, which replaces the one above as a whole.
 repos: {}
   # example-org/scratch:
   #   enabled: false

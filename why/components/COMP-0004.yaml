@@ -3,6 +3,7 @@ name: Command Line
 purpose: Starts the server and offers the commands with which a person or a skill evaluates the findings and checks the configuration.
 scope:
 - Dispatches the subcommands and reports failures with an exit code.
+- Resolves the repository a command is narrowed to against the findings and refuses a name that several repositories carry.
 - Prints the summary, for one repository with the way its causes are handed over, the list of findings, the repositories with open findings and the configuration check.
 - Stores a submission read from standard input and prints the instructions for clients without MCP.
 - Creates clusters and prints their ids, lists clusters with count and due state and, for handled ones, whether the cause returned, assigns findings to them and updates their title, description, status and threshold.
@@ -41,3 +42,5 @@ requirements:
 - REQ-0028
 - REQ-0029
 - REQ-0031
+- REQ-0033
+- REQ-0034

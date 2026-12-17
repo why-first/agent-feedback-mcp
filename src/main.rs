@@ -71,9 +71,11 @@ fn main() -> ExitCode {
             Config::load_default().and_then(|c| Server::new(c, Store::new()).guide())
         }
         Some("summary") => Filter::for_summary(rest).and_then(|f| {
-            let mut out = cli::summary(&Store::new().load()?, &f);
-            if let Some(repo) = &f.repo {
-                out.push_str(&cli::handoff(Config::load_default()?.handoff_for(repo)));
+            let dataset = Store::new().load()?;
+            let f = f.resolved(&dataset)?;
+            let mut out = cli::summary(&dataset, &f);
+            if let Some(repo) = f.repository() {
+                out.push_str(&cli::handoff(Config::load_default()?.handoff_for(&repo)));
             }
             Ok(out)
         }),
@@ -86,6 +88,7 @@ fn main() -> ExitCode {
                     anyhow::bail!("--brief, --places and --json cannot be combined");
                 }
                 let dataset = Store::new().load()?;
+                let f = f.resolved(&dataset)?;
                 Ok(if json {
                     cli::findings_json(&dataset, &f)
                 } else if places {
@@ -101,6 +104,7 @@ fn main() -> ExitCode {
             let (rest, json) = cli::json_flag(rest);
             cli::cluster_filter(&rest).and_then(|(filter, status)| {
                 let dataset = Store::new().load()?;
+                let filter = filter.resolved(&dataset)?;
                 Ok(if json {
                     cli::clusters_json(&dataset, &filter, status.as_deref())
                 } else {
@@ -114,6 +118,7 @@ fn main() -> ExitCode {
             let (rest, json) = cli::json_flag(rest);
             Filter::for_repo(&rest).and_then(|f| {
                 let (dataset, config) = (Store::new().load()?, Config::load_default()?);
+                let f = f.resolved(&dataset)?;
                 Ok(if json {
                     cli::kinds_json(&dataset, &config, &f)
                 } else {
