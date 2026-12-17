@@ -17,7 +17,7 @@ flowchart LR
     config --> cli
     store --> cli
     skill["Review skill"] -- "commands" --> cli
-    skill -- "gh issue create" --> github["GitHub issues"]
+    skill -- "issue client" --> tracker["Issue tracker"]
     you(["You"]) <--> skill
 ```
 
@@ -96,11 +96,11 @@ Scripts and CI jobs call `agent-feedback-mcp submit` with the same JSON on stand
 
 ## 2. You handle the feedback
 
-You start the dialog with `/agent-feedback-review`. The skill reads and changes findings only through the commands of the executable, and nothing outward-facing happens without your explicit yes.
+You start the dialog by invoking the skill, for example with `/agent-feedback-review`. The skill reads and changes findings only through the commands of the executable, and nothing outward-facing happens without your explicit yes.
 
 ```mermaid
 flowchart TD
-    start(["/agent-feedback-review"]) --> pre["Preconditions: executable, gh login, merge collected files with import"]
+    start(["/agent-feedback-review"]) --> pre["Preconditions: executable, merge collected files with import; issue client for the tracker only when an issue is created"]
     pre --> scope{"Open findings in the current repository?"}
     scope -- yes --> overview
     scope -- no --> pick["repos: you pick one with findings"] --> overview
@@ -180,7 +180,7 @@ flowchart LR
     dup -- "none" --> draft["Draft: problem, frequency, evidence as facts, change, how to verify"]
     draft --> privacy["Privacy check of every sentence"]
     privacy --> confirm{"You confirm the exact text"}
-    confirm -- yes --> create["gh issue create in the owning repository"]
+    confirm -- yes --> create["Create the issue in the owning repository"]
     create --> handover["address the findings with the issue URL as note"]
 ```
 
