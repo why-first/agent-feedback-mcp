@@ -111,7 +111,7 @@ Agent Feedback MCP is one native executable without dependencies for macOS and L
    mise use --global --pin github:why-first/agent-feedback-mcp
    ```
 
-   Register the shim `~/.local/share/mise/shims/agent-feedback-mcp` in step 3, so that the registration survives updates. `feedback.example.yaml` is then not on your machine: copy it from this repository. Other tools that install from GitHub releases, such as `ubi` or `eget`, find the same archives; they are not tested here.
+   Register the shim `~/.local/share/mise/shims/agent-feedback-mcp` in step 3, so that the registration survives updates. `mise where github:why-first/agent-feedback-mcp` names the installation folder, which also holds `feedback.example.yaml` and the review skill in `skills/`. Other tools that install from GitHub releases, such as `ubi` or `eget`, find the same archives; they are not tested here.
 
    **Manually** from the [latest release](https://github.com/why-first/agent-feedback-mcp/releases/latest): download the archive for your platform, `agent-feedback-mcp-vX.Y.Z-aarch64-apple-darwin.tar.gz`, `x86_64-apple-darwin`, `x86_64-unknown-linux-musl` or `aarch64-unknown-linux-musl`. The Linux executables are statically linked and run on any distribution. Check it against `SHA256SUMS`, unpack it and put `agent-feedback-mcp` where you keep programs, for example `~/.local/bin`. The archive also holds the example configuration and the review skill in `skills/`.
 
