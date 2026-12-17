@@ -2,7 +2,7 @@ id: REQ-0030
 name: Instructions Say Why Feedback Is Wanted and What Is Worth Reporting
 area: submission
 description: >-
-  The instructions tell the agent that a person reviews its feedback and decides what to change in documents, rules, tools or setup. Report friction that another agent would likely encounter too, including machine and setup problems. For setup problems, where names the tool, setting or resource that needs to change. Exclude own slips that no document could have prevented and findings that cost no real effort unless they show a wrong document or rule. Report smooth iterations too.
+  The instructions tell the agent that a person reviews its feedback and decides what to change in documents, rules, tools or setup. Report friction that another agent would likely encounter too, including machine and setup problems. For setup problems, where names the tool, setting or resource that needs to change. Exclude own slips that no document could have prevented and findings that cost no real effort unless a document or rule states something false. Report smooth iterations too.
 rationale: Feedback that is dismissed as noise costs the agent tokens when it is written and the reviewer time when it is read, and an agent that knows what the feedback is for can tell a significant finding from noise before it submits.
 decisions:
 - DEC-0011

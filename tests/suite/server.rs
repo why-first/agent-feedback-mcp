@@ -269,7 +269,7 @@ fn the_instructions_say_why_feedback_is_wanted_and_what_is_worth_reporting() {
         "For setup problems, name the tool, setting or resource that needs to change in `where`",
         "`shell PATH` or `container VM disk`",
         "Leave out slips of your own that no document could have prevented.",
-        "(`noticed`) unless they show a wrong document or rule",
+        "(`noticed`) unless a document or rule states something false",
         "smooth=true is data too",
     ] {
         assert!(plain.contains(part), "{part}");

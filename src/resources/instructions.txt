@@ -16,5 +16,5 @@ WHY: a person reviews what you report and decides what to change in documents, r
 Report friction that another agent would likely encounter too, including machine and setup problems.
 For setup problems, name the tool, setting or resource that needs to change in `where` (for example
 `shell PATH` or `container VM disk`). Leave out slips of your own that no document could have prevented.
-Leave out findings that cost no real effort (`noticed`) unless they show a wrong document or rule.
+Leave out findings that cost no real effort (`noticed`) unless a document or rule states something false.
 {EXCEPTIONS}

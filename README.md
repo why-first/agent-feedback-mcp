@@ -47,7 +47,7 @@ It is the only tool on purpose: every tool definition costs tokens in every sess
 | `evidence` | What happened, concretely. |
 | `change` | What to change where, so that it does not happen again. |
 
-Report friction that another agent would likely encounter too, including machine and setup problems. Leave out own slips that no document could have prevented and findings that cost no real effort unless they show a wrong document or rule.
+Report friction that another agent would likely encounter too, including machine and setup problems. Leave out own slips that no document could have prevented and findings that cost no real effort unless a document or rule states something false.
 
 `submit` also takes the absolute path of the repository folder (`repo`), a reference to the iteration (`ref`, a commit hash or an issue number) and at most two things that `helped` and should stay as they are. The server adds the time, the client name and the session, and [names the repository](#how-a-repository-is-named) by the remote of the checkout.
 
