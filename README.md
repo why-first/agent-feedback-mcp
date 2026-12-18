@@ -349,6 +349,8 @@ A hand-over contains only what is in the repository: no paths outside it, no cus
 
 Take the skill from the same release as your executable, as the installations above do: a skill uses the commands of its own release. The file on `main` may already use commands that only the next release brings. Its first step names the oldest executable version it works with and stops with that version when `agent-feedback-mcp --version` prints an older one.
 
+The skill folder includes `scripts/discussions.sh`, the script for the product's GitHub Discussions.
+
 ## Privacy
 
 Findings contain what agents write about your work, so they stay on your machine: in the data directory described [above](#where-the-data-lives), never in a repository, and nothing is ever sent anywhere. The server opens no network port. Moving findings out of a short-lived environment is a step of your own workflow.

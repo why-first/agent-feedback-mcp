@@ -82,6 +82,7 @@ class ReleaseTests(unittest.TestCase):
                         set(files),
                         {f"{name}/{file}" for file in ("agent-feedback-mcp", "README.md", "LICENSE", "feedback.example.yaml")} | skills,
                     )
+                    self.assertIn(f"{name}/skills/agent-feedback-review/scripts/discussions.sh", files)
                     self.assertTrue(files[f"{name}/agent-feedback-mcp"].mode & 0o111)
                     extracted = archive.extractfile(files[f"{name}/agent-feedback-mcp"])
                     if extracted is None:

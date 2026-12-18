@@ -1,0 +1,8 @@
+id: DEC-0016
+name: The Review Skill Ships a Discussions Script
+context: >-
+  Product feedback has one GitHub destination and requires reading other people's text. The review should be able to work with it under a stable set of limits.
+decision: >-
+  The skill ships a POSIX shell script for GitHub Discussions. It fixes the repository and category, bounds the text it shows, and screens drafts for common indicators of private information. The executable and the MCP interface stay local.
+rationale: >-
+  Commands composed by the agent would repeat the targeting and limits in every review and could vary with the text it reads. A single script gives users one command to permit and can be verified without a network. Subcommands of the executable would introduce network access and credentials there, contrary to DEC-0013.
