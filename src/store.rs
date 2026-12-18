@@ -22,7 +22,8 @@ pub const WATCHING: &str = "watching";
 pub const UNASSIGNED: &str = "none";
 pub const DEFAULT_THRESHOLD: usize = 10;
 
-pub const OUTCOMES: [&str; 5] = ["handed-over", "resolved", "exception", "noise", "dismissed"];
+const RESOLVED: &str = "resolved";
+pub const OUTCOMES: [&str; 5] = ["handed-over", RESOLVED, "exception", "noise", "dismissed"];
 pub const WITHOUT_OUTCOME: &str = "without outcome";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -242,18 +243,29 @@ fn iteration(record: &Value) -> Option<Iteration> {
             .map(|items| {
                 items
                     .iter()
-                    .map(|f| Finding {
-                        id: text(f, "id"),
-                        kind: text(f, "kind"),
-                        place: text(f, "where"),
-                        consequence: text(f, "consequence"),
-                        evidence: text(f, "evidence"),
-                        change: text(f, "change"),
-                        addressed: false,
-                        outcome: None,
-                        note: String::new(),
-                        cluster: None,
-                        addressed_at: String::new(),
+                    .map(|f| {
+                        let fixed_here = f["fixed_here"] == true;
+                        Finding {
+                            id: text(f, "id"),
+                            kind: text(f, "kind"),
+                            place: text(f, "where"),
+                            consequence: text(f, "consequence"),
+                            evidence: text(f, "evidence"),
+                            change: text(f, "change"),
+                            addressed: fixed_here,
+                            outcome: fixed_here.then(|| RESOLVED.to_string()),
+                            note: if fixed_here {
+                                "Fixed by the reporting agent.".to_string()
+                            } else {
+                                String::new()
+                            },
+                            cluster: None,
+                            addressed_at: if fixed_here {
+                                text(record, "ts")
+                            } else {
+                                String::new()
+                            },
+                        }
                     })
                     .collect()
             })

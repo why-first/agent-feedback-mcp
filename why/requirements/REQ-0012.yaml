@@ -2,9 +2,11 @@ id: REQ-0012
 name: Findings Are Addressed, Then Purged
 area: store
 description: >-
+  Submit stores a finding with fixed_here=true in its iteration. From the time of submission it is addressed as resolved with a note that the reporter fixed the cause. It contributes to place, kind, consequence, cluster and outcome statistics, and is omitted from open findings.
   The address command marks findings by id with a required --outcome of handed-over, resolved, exception, noise or dismissed and an optional note. It refuses missing or unknown outcomes and unknown ids. An address made before outcomes were required has no outcome. After appending the record, it deletes expired addressed findings and their notes outside watched clusters. It also deletes expired clusters that are no longer watched and have no findings left, along with their assignments. REQ-0028 defines when records expire. Every iteration stays and the tally counts deleted findings per repository by kind and outcome. Addressed findings and kind-only tallies from older versions count under without outcome. The command reports the number of findings removed only when it removes any. Address rewrites the file only when findings or clusters expire. Submit only appends.
 rationale: A fixed set makes review outcomes comparable without interpreting notes. The note can preserve a reference or other details until deletion, while the tally preserves the counts.
 decisions:
 - DEC-0004
 - DEC-0005
 - DEC-0008
+- DEC-0017

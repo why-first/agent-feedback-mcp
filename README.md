@@ -35,7 +35,7 @@ Feedback goes through three steps, and the executable serves each of them:
 
 | Tool | Use |
 |---|---|
-| `submit` | Report one finished iteration: either `smooth` when nothing got in the way, or one to five findings. The answer is `ok`, or `disabled` when feedback is off for the repository. |
+| `submit` | Report one finished iteration with `smooth` or one to five findings. A finding with `fixed_here: true` is recorded as resolved. The answer is `ok`, or `disabled` when feedback is off for the repository. |
 
 It is the only tool on purpose: every tool definition costs tokens in every session. A finding is an observed event, not a rating:
 
@@ -50,6 +50,8 @@ It is the only tool on purpose: every tool definition costs tokens in every sess
 Report friction that another agent would likely encounter too, including machine and setup problems. Leave out own slips that no document could have prevented and findings that cost no real effort unless a document or rule states something false.
 
 `submit` also takes the absolute path of the repository folder (`repo`), a reference to the iteration (`ref`, a commit hash or an issue number) and at most two things that `helped` and should stay as they are. The server adds the time, the client name and the session, and [names the repository](#how-a-repository-is-named) by the remote of the checkout.
+
+Set the optional boolean `fixed_here` to `true` when the change you commit removes the cause for later agents. A workaround for your session does not qualify. These findings still count in kind statistics and can be included in place and cluster counts. They appear in `findings --status addressed` with a note that the reporter fixed the cause, and in the `resolved` share of `summary`.
 
 The instructions of the server tell the agent to call `submit` once for each finished issue, before it pushes, also when nothing got in the way: a smooth iteration is data too, because it makes the rate of friction computable. When rework or a failing hook causes new friction afterwards, the agent calls it again with the same `ref` and only the new findings; every call is stored as its own iteration. Put the same rule into the instructions of your agents, for example: "Before pushing, call `submit` of the `agent-feedback` server with `repo` and `ref`."
 
@@ -326,7 +328,7 @@ AGENT_FEEDBACK_MCP_HOME = "/path/to/dir"
 - **Parallel agents collect separately.** Give each session its own directory, for example a temporary one per job. Nothing is shared and nothing can collide.
 - **Parallel agents collect together.** Point them at the same directory. A submission is one appended line, so concurrent sessions do not corrupt each other.
 - **A container or CI job that disappears.** Let the variable point into the job's workspace. The server never sends anything and never writes into a repository, so moving the findings out is a step of your workflow after the agent has finished: copy `$AGENT_FEEDBACK_MCP_HOME/data/findings.jsonl` to a bucket, an artifact store or an address, with the credentials the workflow already has.
-- **Back on your machine.** `agent-feedback-mcp import findings.jsonl` (or `... | agent-feedback-mcp import -`) merges such a file into your own findings. Iterations that are already there are skipped by their id, so files may overlap, be concatenated or be imported again. Only the iterations with their findings come over: addressed marks, clusters and the tally of the sending side stay there.
+- **Back on your machine.** `agent-feedback-mcp import findings.jsonl` (or `... | agent-feedback-mcp import -`) merges such a file into your own findings. Iterations that are already there are skipped by their id, so files may overlap, be concatenated or be imported again. Iterations carry their findings, including any `fixed_here` flags. Separate records for `address`, clusters and the tally stay on the sending side.
 
 ```bash
 # in the job: collect into the workspace, then move the file out after the agent

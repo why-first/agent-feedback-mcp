@@ -472,6 +472,78 @@ fn submit_on_the_command_line_stores_what_the_tool_stores() {
     assert_eq!(fixture.store().load().unwrap().iterations.len(), 1);
 }
 
+// @verifies REQ-0003, REQ-0012, REQ-0020, REQ-0021, REQ-0024
+#[test]
+fn fixed_here_counts_as_resolved_on_both_submission_paths() {
+    for use_cli in [false, true] {
+        let fixture = Fixture::new();
+        let repo = fixture.checkout("demo", None);
+        let mut server = fixture.server("");
+        let mut send = |input: &Value| {
+            if use_cli {
+                cli::submit(&mut server, &input.to_string())
+            } else {
+                server.call("submit", input)
+            }
+        };
+        let mut fixed = with("stale-context", "README.md", "blocked");
+        fixed["fixed_here"] = json!(true);
+        let mut open = finding("tool-gap");
+        open["fixed_here"] = json!(false);
+        let input = json!({
+            "repo": repo,
+            "ref": "abc123",
+            "findings": [fixed, open, finding("other")]
+        });
+        assert_eq!(send(&input).unwrap(), "ok");
+        let mut invalid = input;
+        for value in [json!("true"), Value::Null] {
+            invalid["findings"][2]["fixed_here"] = value;
+            let error = send(&invalid).unwrap_err();
+            assert!(error.to_string().contains("fixed_here must be a boolean"));
+        }
+
+        let store = fixture.store();
+        let dataset = store.load().unwrap();
+        assert_eq!(dataset.iterations.len(), 1);
+        let iteration = &dataset.iterations[0];
+        let resolved = &iteration.findings[0];
+        assert_eq!(resolved.addressed_at, iteration.ts);
+        let list = |options| {
+            let filter = Filter::parse(&args(options)).unwrap();
+            serde_json::from_str::<Vec<Value>>(&cli::findings_json(&dataset, &filter)).unwrap()
+        };
+        let open = list(&[]);
+        assert_eq!(open.len(), 2);
+        assert_eq!(open[0]["kind"], "tool-gap");
+        assert_eq!(open[1]["kind"], "other");
+        let addressed = list(&["--status", "addressed"]);
+        assert_eq!(addressed.len(), 1);
+        assert_eq!(addressed[0]["id"], resolved.id);
+        assert_eq!(addressed[0]["outcome"], "resolved");
+        assert_eq!(addressed[0]["note"], "Fixed by the reporting agent.");
+
+        let all = Filter::parse(&args(&["--status", "all"])).unwrap();
+        let places = cli::findings_by_place(&dataset, &all);
+        assert!(places.contains("README.md | 1 | blocked | stale-context"));
+        let kinds = cli::kinds(&dataset, &Config::parse("").unwrap(), &all);
+        assert!(kinds.contains("stale-context | 1 | 33%"));
+        let summary = cli::summary(&dataset, &all);
+        assert!(summary.contains("findings: 2 open, 1 addressed"));
+        assert!(summary.contains("resolved 1 (100%)"));
+        assert!(!summary.contains("README.md"));
+
+        let cluster = store
+            .create_cluster("Documentation", "Stale instructions", Some(2))
+            .unwrap();
+        store
+            .assign(&cluster, std::slice::from_ref(&resolved.id))
+            .unwrap();
+        let clusters = cli::clusters(&store.load().unwrap(), &all, None);
+        assert!(clusters.contains("1/2 iterations | worst: blocked | not due"));
+    }
+}
+
 // @verifies REQ-0020
 #[test]
 fn submit_on_the_command_line_stores_nothing_for_a_disabled_repository() {

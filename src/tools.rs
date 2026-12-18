@@ -196,13 +196,19 @@ impl Server {
                 CONSEQUENCES.join(", ")
             );
         }
-        Ok(json!({
+        let mut stored = json!({
             "id": format!("{iteration}.{number}"),
             "kind": kind,
             "where": required(finding, "where")?,
             "consequence": consequence,
             "evidence": required(finding, "evidence")?,
             "change": required(finding, "change")?,
-        }))
+        });
+        match finding.get("fixed_here") {
+            Some(Value::Bool(true)) => stored["fixed_here"] = json!(true),
+            None | Some(Value::Bool(false)) => {}
+            Some(_) => bail!("fixed_here must be a boolean"),
+        }
+        Ok(stored)
     }
 }

@@ -19,6 +19,7 @@ Lead each block and cluster with what the decision hinges on. Say what would be 
 
 - Clusters may span repositories, because a cause often sits in something they share. Always match against the clusters and unassigned findings of **all** repositories, never only the one you were started in. A hand-over always goes to exactly one repository, the one that owns the cause (see "Who owns the cause"), and its text never carries evidence that belongs to another one.
 - Read and change findings only through the `agent-feedback-mcp` commands. Never edit `findings.jsonl` by hand.
+- Findings submitted with `fixed_here: true` are already resolved. Consult them with `findings --status addressed` when their history helps explain a cause.
 - Change `feedback.yaml` only after showing the diff and getting a yes, then run `agent-feedback-mcp check`.
 - Never create, write, start or comment on anything for a hand-over without showing the final text first. Never close what a hand-over created.
 - **Privacy: nothing personal leaves the machine.** See "What a hand-over may contain".

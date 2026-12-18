@@ -17,4 +17,5 @@ Report friction that another agent would likely encounter too, including machine
 For setup problems, name the tool, setting or resource that needs to change in `where` (for example
 `shell PATH` or `container VM disk`). Leave out slips of your own that no document could have prevented.
 Leave out findings that cost no real effort (`noticed`) unless a document or rule states something false.
+Report friction whose cause you fixed in your commit with `fixed_here: true`, so it counts without entering review.
 {EXCEPTIONS}

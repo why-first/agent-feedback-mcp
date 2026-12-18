@@ -3,6 +3,7 @@ name: Addressed Findings Are Kept for a Retention Period
 area: store
 description: >-
   The configuration key retention_days sets the minimum age for deletion during address. It defaults to 365 and accepts integers from 0 to 36500. Age is measured from the finding's address record or the cluster's last update. A value of 0 allows deletion during the same call. Eligible records stay until address runs. The configuration check refuses invalid values with a message that names the key.
+  For a finding addressed by submit, age is measured from the submission unless address records a later outcome.
 rationale: The handling of a cause and the findings behind it stay readable long enough to tell a recurrence from a new cause and to judge afterwards whether a change helped, and the owner decides how long.
 decisions:
 - DEC-0008

@@ -309,6 +309,35 @@ fn import_adds_unknown_iterations_once_and_ignores_other_lines() {
     assert_eq!(target.store().load().unwrap().iterations.len(), 2);
 }
 
+// @verifies REQ-0012, REQ-0026, REQ-0028
+#[test]
+fn fixed_here_survives_import_and_counts_after_retention() {
+    let fixture = Fixture::new();
+    let store = fixture.store();
+    let mut fixed = finding("late-failure");
+    fixed["id"] = json!("old.1");
+    fixed["fixed_here"] = json!(true);
+    let record = json!({
+        "id": "old", "ts": "2020-01-01T00:00:00Z", "repo": "demo", "findings": [fixed]
+    });
+    assert_eq!(store.import(&record.to_string()).unwrap(), (1, 0, 0));
+    let dataset = store.load().unwrap();
+    let imported = &dataset.iterations[0].findings[0];
+    assert!(imported.addressed);
+    assert_eq!(imported.outcome.as_deref(), Some("resolved"));
+    assert_eq!(imported.addressed_at, "2020-01-01T00:00:00Z");
+
+    let ids = two_iterations(&fixture);
+    assert_eq!(
+        store.address(&ids[1..2], "dismissed", None, 365).unwrap(),
+        1
+    );
+    let dataset = store.load().unwrap();
+    assert_eq!(dataset.iterations[0].findings, []);
+    assert_eq!(dataset.tally[0].outcomes["resolved"], 1);
+    assert_eq!(dataset.tally[0].kinds["late-failure"].count, 1);
+}
+
 // @verifies REQ-0025
 #[test]
 fn the_environment_variable_chooses_the_directory() {

@@ -99,6 +99,29 @@ fn an_iteration_is_stored_with_what_the_server_adds() {
 
 // @verifies REQ-0003
 #[test]
+fn fixed_here_is_an_optional_boolean_with_guidance() {
+    let fixture = Fixture::new();
+    let server = fixture.server(DEFAULTS);
+    let tools = server.tools().unwrap();
+    let item = &tools[0]["inputSchema"]["properties"]["findings"]["items"];
+    let field = &item["properties"]["fixed_here"];
+    assert_eq!(field["type"], "boolean");
+    assert_eq!(field["default"], false);
+    assert!(
+        !item["required"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("fixed_here"))
+    );
+    let description = field["description"].as_str().unwrap();
+    assert!(description.contains("the change you commit removes the cause for later agents"));
+    assert!(description.contains("A workaround for this session does not count"));
+    assert!(server.instructions().contains("fixed_here: true"));
+    assert!(server.guide().unwrap().contains(description));
+}
+
+// @verifies REQ-0003
+#[test]
 fn an_iteration_is_either_smooth_or_has_one_to_five_complete_findings() {
     let fixture = Fixture::new();
     let repo = fixture.checkout("demo", None);

@@ -53,7 +53,7 @@ sequenceDiagram
     else the input is invalid
         S-->>A: error with the reason
     else
-        S->>F: append one line
+        S->>F: append one iteration with its findings and any fixed_here flags
         S-->>A: ok
     end
 ```
@@ -63,7 +63,7 @@ sequenceDiagram
 | `repo` | Absolute path of the folder the agent worked in. The server names the repository from it: host and full path of the origin remote, else of the only remote, else the folder name. |
 | `ref` | Issue number, else commit hash. |
 | `smooth` | `true` when nothing noteworthy got in the way; then no findings. |
-| `findings` | One to five, most costly first. Each has `kind`, `where`, `consequence`, `evidence`, `change`. |
+| `findings` | One to five, most costly first. Each has `kind`, `where`, `consequence`, `evidence`, `change` and an optional `fixed_here`. |
 | `helped` | At most two things that saved effort and should stay. |
 
 A finding is an observed event, not a rating:
@@ -75,6 +75,7 @@ A finding is an observed event, not a rating:
 | `consequence` | `noticed`, `extra-steps`, `rework` or `blocked`. |
 | `evidence` | What happened, concretely. |
 | `change` | What to change where, so it does not happen again. |
+| `fixed_here` | Boolean, defaults to false. True only when the change you commit removes the cause for later agents. A workaround for this session does not count. |
 
 The server adds the id, the time, the client name from the handshake, a session id, the repository name, its own version and a fingerprint of the kinds and exceptions it runs with (`setup`), so that findings collected under different conditions can be told apart later. The answer is `ok`, `disabled` or an error that names the problem. It never drops a finding because of its text: exceptions are advice in the instructions, not a filter.
 
@@ -87,14 +88,15 @@ One JSON line per iteration, appended; the same file also holds lines for what y
  "version":"0.1.0","setup":"3f9a07c1",
  "host":"github.com","repo":"example-org/app","ref":"#456","smooth":false,
  "findings":[{"id":"5c1a9e0d1.1","kind":"late-failure","where":"pre-push file-size rule",
-   "consequence":"rework","evidence":"Rule failed at push, after the work.","change":"Run the rule in pre-commit."}],
+   "consequence":"rework","evidence":"Rule failed at push, after the work.","change":"Run the rule in pre-commit.",
+   "fixed_here":true}],
  "helped":["for_files"]}
 ```
 
-The address record stores the finding IDs, the outcome and any note. A purge appends a tally for each repository whose findings it removed.
+A finding with `fixed_here: true` is addressed from its submission time, with the outcome `resolved` and a note that the reporting agent fixed the cause. The flag travels with the finding on import. The `address` command appends a separate record with the finding IDs, the outcome and any note. A purge appends a tally for each repository whose findings it removed.
 
 ```json
-{"ts":"2026-12-11T12:00:00Z","addressed":["5c1a9e0d1.1"],"outcome":"handed-over","note":"https://example.org/issues/7"}
+{"ts":"2026-12-11T12:00:00Z","addressed":["5c1a9e0d2.1"],"outcome":"handed-over","note":"https://example.org/issues/7"}
 {"ts":"2027-12-12T12:00:00Z","tally":{"host":"github.com","repo":"example-org/app",
  "kinds":{"late-failure":{"count":1,"last":"2026-12-11T09:30:00Z"}},"outcomes":{"handed-over":1}}}
 ```
@@ -118,7 +120,7 @@ flowchart TD
     work -- yes --> confirm["You confirm or choose another repository"] --> overview
     work -- no --> close
     overview["Overview: smooth share, outcome shares, cluster counts and helped list"] --> match
-    match["Match: clusters of all repositories, handled ones included, against the unassigned findings of all repositories"] --> assign
+    match["Match: clusters of all repositories, handled ones included, against open unassigned findings of all repositories"] --> assign
     assign["Assign findings to known clusters and report the assignments"] --> correct["Apply corrections, using assign none to return findings to the unassigned list"] --> noise["Noise first: count, decision-relevant details and one dismissal decision per block"] --> group
     group["Group by cause and sweep all repositories for each new group"] --> more{"A due cluster or new group left?"}
     more -- yes --> rec["Check who owns the cause, weigh its consequences and recommend one action"]
@@ -191,7 +193,8 @@ The latest `assign` determines a finding's cluster. Use `assign none ID...` to r
 
 ```mermaid
 stateDiagram-v2
-    [*] --> open: submit
+    [*] --> open: submit with fixed_here omitted or false
+    [*] --> addressed: submit with fixed_here true (resolved)
     open --> addressed: address with a required outcome and an optional note
     addressed --> purged: address, once retention_days has elapsed
     purged --> [*]
@@ -211,7 +214,7 @@ stateDiagram-v2
 | `noise` | The user agrees to dismiss routine noise |
 | `dismissed` | The user closes a finding without action for a reason other than noise |
 
-`findings` shows the outcome for addressed findings. `summary` includes outcome counts and shares among addressed findings alongside the smooth share, overall or for one repository. The outcome shares include purged findings unless the view is limited by `--since`. The current handed-over clusters with recurrence data appear as counts of `held`, `calm` and `returned`. Shared clusters contribute once overall and to each repository where they have findings.
+`findings` shows the outcome for addressed findings. The review can consult reporter-fixed findings there, and they stay out of its open work. They still count toward kinds, places and consequences in views that include addressed findings and contribute to any clusters they are assigned to. `summary` includes outcome counts and shares among addressed findings alongside the smooth share, overall or for one repository. The outcome shares include reporter-fixed findings and include purged findings unless the view is limited by `--since`. The current handed-over clusters with recurrence data appear as counts of `held`, `calm` and `returned`. Shared clusters contribute once overall and to each repository where they have findings.
 
 ### Handing over a cause
 

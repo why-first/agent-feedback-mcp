@@ -1,0 +1,8 @@
+id: DEC-0017
+name: Reporters Can Mark Causes They Fixed
+context: >-
+  Friction can cost real effort even when the agent removes its cause in the same commit. Sending these findings through review costs someone a verification and dismissal for each fix. DEC-0011 uses instructions to teach which friction is worth reporting.
+decision: >-
+  Give each finding an optional fixed_here boolean. A committed fix that removes the cause for future agents qualifies. A session workaround does not. When true, use the reporter's claim in place of review verification, and keep the finding as resolved for statistics and later inspection. DEC-0003 still applies.
+rationale: >-
+  The optional boolean adds a small schema cost and gives the server a reliable signal for routing the finding. Instructions alone could ask reporters to omit fixed causes, which would lose the effort they cost, or leave every finding for review. The trade-off is that the claimed fix is unverified.
