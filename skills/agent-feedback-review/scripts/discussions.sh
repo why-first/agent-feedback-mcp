@@ -20,7 +20,10 @@ not_wanted() {
 }
 
 usage() {
-  fail 'Usage: discussions.sh check | list | show NUMBER | new TITLE | comment NUMBER'
+  fail 'Usage: discussions.sh check | list | show NUMBER
+       discussions.sh preview --client CLIENT [--model MODEL]
+       discussions.sh new TITLE --client CLIENT [--model MODEL]
+       discussions.sh comment NUMBER --client CLIENT [--model MODEL]'
 }
 
 graphql() {
@@ -140,10 +143,39 @@ read_body() {
   [ -n "$body" ] || fail 'The draft body is empty'
 }
 
+validate_label() {
+  case $2 in
+  '' | [!a-zA-Z0-9]* | *[!a-zA-Z0-9._+/\ -]* | *' ') fail "$1 must be a public, single-line label" ;;
+  esac
+}
+
+set_attribution() {
+  [ "$#" -eq 2 ] || [ "$#" -eq 4 ] || usage
+  [ "$1" = --client ] || usage
+  validate_label Client "$2"
+  author=$2
+  if [ "$#" -eq 4 ]; then
+    [ "$3" = --model ] || usage
+    validate_label Model "$4"
+    author="$author ($4)"
+  fi
+
+  version_output=$(agent-feedback-mcp --version 2>/dev/null) ||
+    fail 'Could not determine the Agent Feedback MCP version'
+  case $version_output in
+  'agent-feedback-mcp '*) ;;
+  *) fail 'Could not determine the Agent Feedback MCP version' ;;
+  esac
+  version=${version_output#agent-feedback-mcp }
+  case $version in
+  '' | [!0-9]* | *[!a-zA-Z0-9.+-]*) fail 'Could not determine the Agent Feedback MCP version' ;;
+  esac
+
+  attribution=$(printf '\n\nWritten by %s · Agent Feedback MCP %s\n.' "$author" "$version")
+  attribution=${attribution%.}
+}
+
 new_discussion() {
-  [ -n "$1" ] || fail 'The draft title is empty'
-  read_body
-  validate_draft "$1" "$body"
   url=$(graphql -f repository="$repository_id" -f category="$category_id" \
     -f title="$1" -f body="$body" -f query="
 	mutation(\$repository: ID!, \$category: ID!, \$title: String!, \$body: String!) {
@@ -157,8 +189,6 @@ new_discussion() {
 }
 
 comment_on_discussion() {
-  read_body
-  validate_draft "$body"
   discussion=$(repository_graphql -F number="$1" -f query="
 	query(\$owner: String!, \$name: String!, \$number: Int!) {
 		repository(owner: \$owner, name: \$name) {
@@ -183,17 +213,30 @@ comment_on_discussion() {
   printf '%s\n' "$url"
 }
 
+if [ "${1-}" = preview ]; then
+  shift
+  set_attribution "$@"
+  read_body
+  validate_draft "$body$attribution"
+  printf '%s%s' "$body" "$attribution"
+  exit
+fi
+
 case ${1-} in
 check | list) [ "$#" -eq 1 ] || usage ;;
 show | comment)
-  [ "$#" -eq 2 ] || usage
+  [ "$#" -ge 2 ] || usage
+  [ "$1" != show ] || [ "$#" -eq 2 ] || usage
   case $2 in
   '' | 0* | *[!0-9]*) fail 'A positive discussion number is required' ;;
   esac
   [ "${#2}" -le 10 ] 2>/dev/null && [ "$2" -le 2147483647 ] 2>/dev/null ||
     fail 'The discussion number is out of range'
   ;;
-new) [ "$#" -eq 2 ] || usage ;;
+new)
+  [ "$#" -ge 2 ] || usage
+  [ -n "$2" ] || fail 'The draft title is empty'
+  ;;
 *) usage ;;
 esac
 
@@ -202,6 +245,20 @@ case $1 in
 check) check_discussions ;;
 list) list_discussions ;;
 show) show_discussion "$2" ;;
-new) new_discussion "$2" ;;
-comment) comment_on_discussion "$2" ;;
+new | comment)
+  action=$1
+  target=$2
+  shift 2
+  set_attribution "$@"
+  read_body
+  validate_draft "$target" "$body"
+  case $body in
+  *"$attribution") ;;
+  *) fail 'Attribution is missing or changed. Preview the draft and confirm it again.' ;;
+  esac
+  case $action in
+  new) new_discussion "$target" ;;
+  comment) comment_on_discussion "$target" ;;
+  esac
+  ;;
 esac

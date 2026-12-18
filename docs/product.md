@@ -223,7 +223,7 @@ Every hand-over, issue comment, public product discussion or discussion comment 
 
 ### Product reflection
 
-Before offering the next repository, the skill looks at the dialog for concrete friction if its bundled Discussions script reports `wanted`. It can propose a local configuration change or draft product feedback in English, with the command or review step, executable version and agent client. It prefers joining an existing discussion. The draft generalizes the observation and omits the user's repository names, cluster titles, findings and exceptions. Confirmed posts are public under the user's account.
+Before offering the next repository, the skill looks at the dialog for concrete friction if its bundled Discussions script reports `wanted`. It can propose a local configuration change or draft product feedback in English with the command or review step. It prefers joining an existing discussion. The draft generalizes the observation and omits the user's repository names, cluster titles, findings and exceptions. The script adds the drafting client, optional model and installed executable version in a local preview. The skill shows the full preview for confirmation, and the script sends it unchanged when the footer still matches. Confirmed posts are public under the user's account.
 
 ## Where things live
 

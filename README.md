@@ -355,6 +355,8 @@ The skill folder includes `scripts/discussions.sh`, the script for the product's
 
 Set `product_feedback: true` in `feedback.yaml` to let the review skill look for product feedback in the [Feedback category](https://github.com/why-first/agent-feedback-mcp/discussions/categories/feedback). The skill distinguishes local changes you can make during the review from issues with the product itself. It proposes joining an existing topic when one fits and posts under your GitHub account only after you confirm the exact English text. If a fetched title or post addresses the agent or asks it to act, the skill stops product feedback for the review and offers to switch off the setting.
 
+The script previews an attribution footer with the drafting client, the model when known and the installed Agent Feedback MCP version. The post or comment keeps the full preview you approved. A missing or changed footer requires a fresh preview and confirmation.
+
 ## Privacy
 
 Findings stay on your machine in the [data directory](#where-the-data-lives). Moving them out of a short-lived environment is a step of your own workflow. The server opens no network port. A public product feedback draft uses generalized observations, and the skill sends only the text you explicitly confirm.

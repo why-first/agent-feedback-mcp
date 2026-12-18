@@ -120,7 +120,16 @@ fn run(fixture: &Fixture, scenario: &str, args: &[&str], body: &str) -> (Output,
         &dir.join("agent-feedback-mcp"),
         r#"#!/bin/sh
 set -eu
-[ "$#" -eq 1 ] && [ "$1" = check ]
+[ "$#" -eq 1 ]
+if [ "$1" = --version ]; then
+    case $SCENARIO in
+        upgraded) printf 'agent-feedback-mcp 0.9.1\n' ;;
+        invalid-version) printf '0.9.0\n' ;;
+        *) printf 'agent-feedback-mcp 0.9.0\n' ;;
+    esac
+    exit
+fi
+[ "$1" = check ]
 case $SCENARIO in
     off) printf 'product feedback: on\nproduct feedback: off\n' ;;
     invalid) exit 1 ;;
@@ -248,7 +257,7 @@ fn discussions_reject_private_drafts_before_contacting_github() {
             ("new", "A synthetic discussion", text),
             ("comment", "42", text),
         ] {
-            let (output, calls) = run(&fixture, "ok", &[command, arg], body);
+            let (output, calls) = run(&fixture, "ok", &[command, arg, "--client", "Codex"], body);
             assert!(!output.status.success(), "{output:?}");
             let refusal = String::from_utf8_lossy(&output.stderr);
             assert!(refusal.contains(reason), "{refusal}");
@@ -260,11 +269,99 @@ fn discussions_reject_private_drafts_before_contacting_github() {
 
 // @verifies REQ-0037
 #[test]
+fn discussions_previews_the_public_attribution_without_contacting_github() {
+    let fixture = Fixture::new();
+    let draft = "A synthetic observation";
+    for (scenario, args, expected) in [
+        (
+            "ok",
+            &["preview", "--client", "Codex"][..],
+            "Written by Codex · Agent Feedback MCP 0.9.0",
+        ),
+        (
+            "upgraded",
+            &[
+                "preview",
+                "--client",
+                "Claude Code",
+                "--model",
+                "vendor/model-1",
+            ][..],
+            "Written by Claude Code (vendor/model-1) · Agent Feedback MCP 0.9.1",
+        ),
+    ] {
+        let (output, calls) = run(&fixture, scenario, args, draft);
+        assert!(output.status.success(), "{output:?}");
+        assert_eq!(calls, "");
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            format!("{draft}\n\n{expected}\n")
+        );
+    }
+
+    for (scenario, args) in [
+        ("ok", &["preview"][..]),
+        ("ok", &["preview", "--client", "client\nsecond line"][..]),
+        (
+            "ok",
+            &[
+                "preview",
+                "--client",
+                "Codex",
+                "--model",
+                "user@example.test",
+            ][..],
+        ),
+        ("ok", &["preview", "--client", "client/home/private"][..]),
+        ("invalid-version", &["preview", "--client", "Codex"][..]),
+    ] {
+        let (output, calls) = run(&fixture, scenario, args, draft);
+        assert!(!output.status.success(), "{output:?}");
+        assert_eq!(output.stdout.as_slice(), b"");
+        assert_eq!(calls, "");
+    }
+}
+
+// @verifies REQ-0037
+#[test]
+fn discussions_refuses_missing_or_changed_attribution_before_contacting_github() {
+    let fixture = Fixture::new();
+    let draft = "A synthetic observation";
+    let (preview, _) = run(&fixture, "ok", &["preview", "--client", "Codex"], draft);
+    assert!(preview.status.success(), "{preview:?}");
+    let body = String::from_utf8(preview.stdout).unwrap();
+    for (command, target) in [("new", "A synthetic discussion"), ("comment", "42")] {
+        for (scenario, client, input) in [
+            ("ok", "Codex", draft),
+            ("ok", "Other Client", body.as_str()),
+            ("upgraded", "Codex", body.as_str()),
+        ] {
+            let args = [command, target, "--client", client];
+            let (output, calls) = run(&fixture, scenario, &args, input);
+            assert!(!output.status.success(), "{output:?}");
+            assert!(String::from_utf8_lossy(&output.stderr).contains("Preview the draft"));
+            assert_eq!(calls, "");
+        }
+    }
+}
+
+// @verifies REQ-0037
+#[test]
 fn discussions_only_comment_on_open_unlocked_feedback_topics() {
     let fixture = Fixture::new();
-    let body = format!("See {REPOSITORY}/issues/121\n\n");
+    let draft = format!("See {REPOSITORY}/issues/121\n\n");
+    let (preview, calls) = run(
+        &fixture,
+        "ok",
+        &["preview", "--client", "Codex", "--model", "gpt-6.2"],
+        &draft,
+    );
+    assert!(preview.status.success(), "{preview:?}");
+    assert_eq!(calls, "");
+    let body = String::from_utf8(preview.stdout).unwrap();
     for scenario in ["locked", "closed", "wrong-category"] {
-        let (output, calls) = run(&fixture, scenario, &["comment", "42"], &body);
+        let args = ["comment", "42", "--client", "Codex", "--model", "gpt-6.2"];
+        let (output, calls) = run(&fixture, scenario, &args, &body);
         assert!(!output.status.success(), "{output:?}");
         assert_eq!(output.stdout.as_slice(), b"");
         assert_eq!(calls, "preflight\n");
@@ -278,7 +375,11 @@ fn discussions_only_comment_on_open_unlocked_feedback_topics() {
             "#discussioncomment-3",
         ),
     ] {
-        let (output, actual_calls) = run(&fixture, "ok", &[command, arg], &body);
+        let args = [command, arg, "--client", "Codex", "--model", "gpt-6.2"];
+        let (output, calls_when_off) = run(&fixture, "off", &args, &body);
+        assert_eq!(output.status.code(), Some(3));
+        assert_eq!(calls_when_off, "");
+        let (output, actual_calls) = run(&fixture, "ok", &args, &body);
         assert!(output.status.success(), "{output:?}");
         assert_eq!(actual_calls, calls);
         assert_eq!(
