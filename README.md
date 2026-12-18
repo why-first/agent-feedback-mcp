@@ -345,7 +345,7 @@ The skill first assigns new findings to known clusters and suggests an exception
 
 After each repository, the skill reports what was done per cluster, reflects on product friction if you opted in, and recommends the next repository with pending work. You can take it, decline to close the review, or say "all" to work through the remaining repositories while keeping the individual decisions in the dialog.
 
-Before assigning ownership to the reporting repository, the skill checks which source is meant to supply a change when a cluster spans repositories or the proposed change would add configuration commonly supplied by a shared source.
+Before assigning ownership to the reporting repository, the skill checks which source is meant to supply a change when a cluster spans repositories or the proposed change would add configuration commonly supplied by a shared source. It weighs the consequences before recommending a stronger change for a returned cause and can recommend an exception for routine work the implementing agent is expected to do.
 
 A hand-over contains only what is in the repository: no paths outside it, no customer names and no secrets, not even the names of environment variables. Copy or link the folder into the skills folder of your agent, for example `~/.claude/skills/`. A link to the folder of your installation stays current when the installation is updated: `$(brew --prefix)/share/agent-feedback-mcp/skills/<skill>` with Homebrew, `share/agent-feedback-mcp/skills/<skill>` of the profile with Nix. The archive of the [latest release](https://github.com/why-first/agent-feedback-mcp/releases/latest) holds the same folder, for a copy by hand.
 

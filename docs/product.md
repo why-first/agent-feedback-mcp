@@ -111,7 +111,7 @@ flowchart TD
     match["Match: clusters of all repositories, handled ones included, against the unassigned findings of all repositories"] --> assign
     assign["Assign findings to known clusters and report the assignments"] --> correct["Apply corrections, using assign none to return findings to the unassigned list"] --> noise["Noise first: count, decision-relevant details and one dismissal decision per block"] --> group
     group["Group by cause and sweep all repositories for each new group"] --> more{"A due cluster or new group left?"}
-    more -- yes --> rec["Check who owns the cause, then present it and recommend one action"]
+    more -- yes --> rec["Check who owns the cause, weigh its consequences and recommend one action"]
     rec --> answer{"Your answer"}
     answer -- "yes" --> act["Carry it out"]
     answer -- "no, instead X" --> act
@@ -145,7 +145,8 @@ For each cluster the skill comes to one conclusion and puts it to you with one r
 | The change belongs in the reporting repository after checking shared sources, and the element named in `where` is part of that repository | The reporting repository owns the cause. |
 | A `blocked` finding that still stands (a resolved blocker is dismissed) | Hand-over |
 | A group that resembles two or more earlier dismissals | Exception for the agents, so the reports stop |
-| A handled cause comes back (`recurrence: returned`) | The handling did not hold: a stronger change, not the same again |
+| A due cluster has no `rework` or `blocked` findings | Check whether the reported effort is part of the implementing agent's expected work before recommending a change. If it is, recommend an exception. |
+| A handled cause comes back (`recurrence: returned`) | Report the return. Recommend a stronger change only when the consequences justify it. |
 | Accepted trade-off, decided elsewhere | Exception for the agents in `feedback.yaml` |
 | A one-off | Dismiss |
 | Not a one-off, no solution yet | Watch with a threshold |
