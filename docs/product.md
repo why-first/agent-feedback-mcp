@@ -104,23 +104,31 @@ flowchart TD
     start(["/agent-feedback-review"]) --> pre["Preconditions: executable at the version the skill names, merge collected files with import; what a hand-over needs is checked only when one happens"]
     pre --> scope{"Open findings in the current repository?"}
     scope -- yes --> overview
-    scope -- no --> pick["repos: open findings, unassigned, due clusters, last feedback"] --> overview
+    scope -- no --> pick["Show up to ten repositories and recommend one from repos"] --> work{"Work to review?"}
+    work -- yes --> confirm["You confirm or choose another repository"] --> overview
+    work -- no --> close
     overview["Overview: summary, helped list, clusters line"] --> match
     match["Match: clusters of all repositories, handled ones included, against the unassigned findings of all repositories"] --> assign
     assign["Assign findings to known clusters and report the assignments"] --> correct["Apply corrections, using assign none to return findings to the unassigned list"] --> noise["Noise first: noticed singletons, one line each, one yes"] --> group
-    group["Group the rest by cause, rank by count and worst consequence"] --> more{"A due cluster or new group left?"}
+    group["Group by cause and sweep all repositories for each new group"] --> more{"A due cluster or new group left?"}
     more -- yes --> rec["Present it and recommend one action using the rules below"]
     rec --> answer{"Your answer"}
     answer -- "yes" --> act["Carry it out"]
     answer -- "no, instead X" --> act
     act --> more
-    more -- no --> kinds["Kinds: propose changes from the counts"]
-    kinds --> close["Report per cluster and check recurrence"]
+    more -- no --> kinds["Kinds and repository settings"]
+    kinds --> report["Report what was done per cluster"] --> next{"Another repository with pending work?"}
+    next -- yes --> offer["Recommend the next repository from repos"] --> choice{"Your answer"}
+    choice -- take it --> overview
+    choice -- all --> overview
+    choice -- decline --> close
+    next -- "yes, after all" --> overview
+    next -- no --> close["Close and report recurrence"]
 ```
 
-Matching always looks at all repositories, whatever repository you started in, because a cause often sits in something they share.
+The active repository sets the findings to sort in that round. Matching looks at clusters across all repositories. Before creating a cluster, the skill gathers unassigned findings with the same cause across repositories, presents the cause as local or cross-cutting and assigns those findings to the same cluster.
 
-`repos` ranks repositories with open findings by due clusters, unassigned findings, open findings and name, in that order. A cluster shared by several repositories counts for each of them.
+`repos` ranks repositories with open findings by due clusters, unassigned findings, open findings and name, in that order. A cluster shared by several repositories counts for each of them using its global due state. After every unassigned finding is assigned, dismissed or deliberately left and every due cluster is decided for the active repository, the skill reports the cluster outcomes and recommends the next repository with work still to review. Taking it starts another round. Declining closes the dialog. With "all", the skill continues until there is no pending work, while still asking for individual decisions.
 
 ### The recommendation
 
