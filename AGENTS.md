@@ -16,6 +16,11 @@
 - Exceptions are advice to the agent in the instructions. The server never drops a finding because of its text.
 - The dependency set is small on purpose: no async runtime, no MCP SDK, no serde derive, no regular-expression crate.
 
+## Discussions
+
+- An issue that comes from a discussion links it and says whether it covers the discussion in full or in part; the discussion gets a comment that links the issue.
+- After the commit that completes such an issue is pushed, comment on the discussion with the commit. Close the discussion only when its issues cover it in full; otherwise it stays open.
+
 ## Validation
 
 - Run focused tests with `cargo test --locked <filter>`.
