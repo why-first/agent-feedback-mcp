@@ -4,6 +4,9 @@
 # Whether agents are asked for feedback in repositories without an entry under `repos`.
 enabled: true
 
+# Whether the review skill can use GitHub Discussions for feedback about this product.
+product_feedback: false
+
 # The kinds of findings an agent can choose from, by the lever you would pull: id and a one-line hint. `other`
 # always exists. At most 12; every kind costs tokens in each session.
 kinds:

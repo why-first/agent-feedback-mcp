@@ -1,0 +1,9 @@
+id: REQ-0036
+name: Product Feedback Is Off Unless Enabled
+area: config
+description: >-
+  The optional top-level product_feedback setting is a boolean and defaults to false. The check command reports it as product feedback: on or product feedback: off. It has no repository override and does not change the summary, agent instructions, tool schema or collection fingerprint.
+rationale: >-
+  Users choose whether a review can read public posts, spend context on them and offer to contribute under their GitHub account.
+decisions:
+- DEC-0015

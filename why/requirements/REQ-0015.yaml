@@ -2,5 +2,5 @@ id: REQ-0015
 name: Configuration Check
 area: evaluation
 description: >-
-  A check command validates the configuration and reports what it holds, including how causes are handed over and which repositories deviate from that, and fails with the problem when it is invalid.
+  A check command validates the configuration and reports what it holds, including how causes are handed over, which repositories deviate from that and whether product feedback is on. It fails with the problem when the configuration is invalid.
 rationale: Changing the configuration, by hand or by a skill, must be verifiable before agents rely on it.

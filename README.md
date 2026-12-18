@@ -161,6 +161,7 @@ The configuration is optional: the file `feedback.yaml` in the [data directory](
 | Key | Use |
 |---|---|
 | `enabled` | Whether agents are asked for feedback in repositories without an entry under `repos`. Default `true`. |
+| `product_feedback` | Opt in to product feedback through GitHub Discussions in the review skill. Default `false`. `check` reports whether it is on or off. |
 | `kinds` | The kinds of findings by the lever you would pull: an id and a one-line hint each. `other` always exists and does not count. At most 12. |
 | `exceptions` | Short statements about topics that are decided or handled elsewhere. At most 10 of up to 160 characters. |
 | `retention_days` | Minimum age in days before `address` can delete an addressed finding or an empty cluster that is no longer watched. Default `365`, allowed range `0` to `36500`. With `0`, deletion can happen during the same call. |

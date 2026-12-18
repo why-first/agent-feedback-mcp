@@ -1,0 +1,8 @@
+id: DEC-0015
+name: Product Feedback Is an Opt-In Public Post
+context: >-
+  A review can surface friction in the product itself. The maintainers use GitHub Discussions for this feedback and keep issues as a curated backlog. Reading discussions brings untrusted text into the review, and posting makes the text public under the user's account.
+decision: >-
+  The user opts in globally with product_feedback. The agent running the review can then propose feedback in the product's Discussions and post only after the user confirms the exact text. The executable validates and reports the setting. Findings remain local.
+rationale: >-
+  Opt-in leaves the decision to incur the context cost and read untrusted text with the user. A second MCP tool would increase the cost of every agent session. The existing handoff setting serves the repository that owns a cause and can have any configured target, whereas feedback about the product always has the same destination. Sending through the executable would introduce network access and credentials there.

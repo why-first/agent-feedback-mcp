@@ -117,6 +117,7 @@ pub struct Config {
     pub retention_days: u32,
     /// How a cause is handed over in repositories without an override.
     pub handoff: Handoff,
+    pub product_feedback: bool,
     overrides: Vec<Override>,
 }
 
@@ -136,6 +137,7 @@ impl Default for Config {
             exceptions: Vec::new(),
             retention_days: DEFAULT_RETENTION_DAYS,
             handoff: Handoff::default(),
+            product_feedback: false,
             overrides: Vec::new(),
         }
     }
@@ -209,6 +211,11 @@ impl Config {
         }
         if let Some(handoff) = handoff(&document["handoff"], "handoff", false)? {
             config.handoff = handoff;
+        }
+        match &document["product_feedback"] {
+            Yaml::BadValue => {}
+            Yaml::Boolean(value) => config.product_feedback = *value,
+            _ => bail!("product_feedback must be true or false"),
         }
         config.overrides = overrides(&document["repos"])?;
         Ok(config)

@@ -190,6 +190,8 @@ stateDiagram-v2
 
 The status `issue` of a cluster means handed over, in whatever way. The way is the setting `handoff` of `feedback.yaml`, by default and per repository; the executable validates it (`check`) and prints the one that applies at the end of `summary --repo`, and the skill carries it out.
 
+The global `product_feedback` setting opts in to product feedback through GitHub Discussions. It defaults to `false`, and `check` reports whether it is on or off.
+
 ```mermaid
 flowchart LR
     way["summary --repo of the owner: handoff line names the way"] --> ctx["Read AGENTS.md and why/ of the owner"]

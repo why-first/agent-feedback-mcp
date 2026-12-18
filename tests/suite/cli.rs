@@ -151,7 +151,7 @@ fn the_check_reports_what_the_configuration_holds() {
     let text = cli::check(&config, Path::new("/nonexistent/feedback.yaml"));
     assert_eq!(
         text,
-        "configuration ok: /nonexistent/feedback.yaml (no file, defaults in use)\nenabled: true\nkinds: 6 and other\nexceptions: 1\nretention: 365 days\nhandoff: github\nrepository overrides: 1\n"
+        "configuration ok: /nonexistent/feedback.yaml (no file, defaults in use)\nenabled: true\nkinds: 6 and other\nexceptions: 1\nretention: 365 days\nhandoff: github\nrepository overrides: 1\nproduct feedback: off\n"
     );
     let config = Config::parse(
         "handoff:\n  via: file\n  instructions: Name the file by the day.\nrepos:\n  example-org/tooling:\n    handoff:\n      via: gitlab\n",
@@ -160,10 +160,50 @@ fn the_check_reports_what_the_configuration_holds() {
     let text = cli::check(&config, Path::new("/nonexistent/feedback.yaml"));
     assert!(
         text.ends_with(
-            "handoff: file, with instructions\nhandoff for example-org/tooling: gitlab\nrepository overrides: 1\n"
+            "handoff: file, with instructions\nhandoff for example-org/tooling: gitlab\nrepository overrides: 1\nproduct feedback: off\n"
         ),
         "{text}"
     );
+}
+
+// @verifies REQ-0036
+#[test]
+fn check_reports_product_feedback_opt_in_without_changing_instructions() {
+    let fixture = Fixture::new();
+    let run = |arg: &str| {
+        Command::new(env!("CARGO_BIN_EXE_agent-feedback-mcp"))
+            .arg(arg)
+            .env("AGENT_FEEDBACK_MCP_HOME", fixture.dir.path())
+            .output()
+            .unwrap()
+    };
+    let assert_check = |setting: &str| {
+        let output = run("check");
+        assert!(output.status.success());
+        assert!(String::from_utf8(output.stdout).unwrap().ends_with(setting));
+    };
+    let path = fixture.dir.path().join("feedback.yaml");
+    assert_check("product feedback: off\n");
+    std::fs::write(&path, "enabled: true\n").unwrap();
+    assert_check("product feedback: off\n");
+    let before = run("instructions");
+    assert!(before.status.success());
+    std::fs::write(&path, "product_feedback: true\n").unwrap();
+    assert_check("product feedback: on\n");
+    let after = run("instructions");
+    assert!(after.status.success());
+    assert_eq!(before.stdout, after.stdout);
+
+    for value in ["maybe", "null", "1", "'true'"] {
+        std::fs::write(&path, format!("product_feedback: {value}\n")).unwrap();
+        let output = run("check");
+        assert!(!output.status.success());
+        assert!(
+            String::from_utf8(output.stderr)
+                .unwrap()
+                .contains("product_feedback must be true or false")
+        );
+    }
 }
 
 // @verifies REQ-0031
