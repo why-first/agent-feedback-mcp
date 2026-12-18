@@ -1,5 +1,4 @@
 use std::fs;
-use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
@@ -115,6 +114,8 @@ fn run(fixture: &Fixture, scenario: &str, args: &[&str], body: &str) -> (Output,
     let dir = fixture.dir.path();
     let calls = dir.join("calls");
     fs::write(&calls, "").unwrap();
+    let draft = dir.join("draft");
+    fs::write(&draft, body).unwrap();
     make_executable(&dir.join("gh"), FAKE_GH);
     make_executable(
         &dir.join("agent-feedback-mcp"),
@@ -139,7 +140,7 @@ esac
     );
     let script = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("skills/agent-feedback-review/scripts/discussions.sh");
-    let mut child = Command::new("/bin/sh")
+    let output = Command::new("/bin/sh")
         .arg(script)
         .args(args)
         .env_clear()
@@ -148,20 +149,9 @@ esac
         .env("CALLS", &calls)
         .env("BODY", dir.join("body"))
         .env("REPOSITORY", REPOSITORY)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
+        .stdin(Stdio::from(fs::File::open(draft).unwrap()))
+        .output()
         .unwrap();
-    if !body.is_empty() {
-        child
-            .stdin
-            .take()
-            .unwrap()
-            .write_all(body.as_bytes())
-            .unwrap();
-    }
-    let output = child.wait_with_output().unwrap();
     (output, fs::read_to_string(calls).unwrap())
 }
 
