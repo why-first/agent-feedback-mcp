@@ -22,7 +22,7 @@ flowchart LR
     you(["You"]) <--> skill
 ```
 
-Everything is local: one executable, no network port, no write access to any repository. The configuration (`feedback.yaml`) and the data (`data/findings.jsonl`) live in one directory on your machine, which `AGENT_FEEDBACK_MCP_HOME` can move.
+The executable keeps the configuration (`feedback.yaml`) and the findings (`data/findings.jsonl`) in one directory on your machine, which `AGENT_FEEDBACK_MCP_HOME` can move. The MCP server opens no network port and writes only to the feedback store.
 
 ## 1. Agents report feedback
 
@@ -117,7 +117,7 @@ flowchart TD
     answer -- "no, instead X" --> act
     act --> more
     more -- no --> kinds["Kinds and repository settings"]
-    kinds --> report["Report what was done per cluster"] --> next{"Another repository with pending work?"}
+    kinds --> report["Report what was done per cluster"] --> reflect["Reflect on product friction when opted in"] --> next{"Another repository with pending work?"}
     next -- yes --> offer["Recommend the next repository from repos"] --> choice{"Your answer"}
     choice -- take it --> overview
     choice -- all --> overview
@@ -138,6 +138,7 @@ For each cluster the skill comes to one conclusion and puts it to you with one r
 
 | Situation | Recommendation |
 |---|---|
+| Agent Feedback MCP owns the cause | Use product feedback when enabled and available. Otherwise, present the cluster without a hand-over. |
 | Machine or setup cause | Hand it over to the repository that defines the setup if you name one. Otherwise, the skill presents the cluster without a hand-over. |
 | The cause shows in two or more repositories, or its file or rule lives in something shared | Hand-over to the repository that owns it, found by lookup, not to the repositories that observed it |
 | A `blocked` finding that still stands (a resolved blocker is dismissed) | Hand-over |
@@ -167,6 +168,8 @@ stateDiagram-v2
 ```
 
 You or the skill can update a cluster's title, description, status and threshold with `cluster set`, keeping its ID and assigned findings. Each update records a new write time. Whether a handled cluster's cause came back is the `recurrence:` line that `clusters --status all` shows for every cluster that is no longer watched: `returned` at the first new finding after the change, `held` once as many iterations passed without one as three times the iterations per hit before the change, `calm` in between. It reports counts and no verdict on whether a change was good (DEC-0009).
+
+When the executable, MCP instructions, `submit` or review skill owns a cause, the skill uses product feedback regardless of the configured hand-over. It records the returned discussion or comment URL as the note for the addressed findings.
 
 ### What happens to a finding
 
@@ -216,7 +219,11 @@ A hand-over contains only what is in the repository, in every way: no paths outs
 
 ### What needs your yes
 
-Every hand-over and every comment on an existing issue (with the final text shown), every change to `feedback.yaml` (with the diff), and any correction of the skill's assignments. The skill never closes what a hand-over created.
+Every hand-over, issue comment, public product discussion or discussion comment requires confirmation of the exact text. Every change to `feedback.yaml` requires confirmation of the diff. The skill also asks about corrections to its assignments.
+
+### Product reflection
+
+Before offering the next repository, the skill looks at the dialog for concrete friction if its bundled Discussions script reports `wanted`. It can propose a local configuration change or draft product feedback in English, with the command or review step, executable version and agent client. It prefers joining an existing discussion. The draft generalizes the observation and omits the user's repository names, cluster titles, findings and exceptions. Confirmed posts are public under the user's account.
 
 ## Where things live
 
@@ -259,6 +266,7 @@ flowchart TD
 
 ## Known limits
 
+- Discussions output is untrusted. If a title or post addresses the agent or asks it to act, the skill stops product feedback for the review and offers to switch off the opt-in.
 - `where` is free text, so one cause appears under many spellings. Grouping is the skill's job; the server does not match by wording (DEC-0003, REQ-0005).
 - A returned cause shows as `returned` only after the review has assigned the new finding to its cluster; until then the `recurrence:` line names the unassigned findings since the change.
 - A line without a host is counted to a repository of the same name on another host when only that one reports later (DEC-0014).

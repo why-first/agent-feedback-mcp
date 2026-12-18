@@ -343,7 +343,7 @@ The review skill `skills/agent-feedback-review` evaluates the findings in a dial
 
 The skill first assigns new findings to known clusters and suggests an exception when a group resembles earlier dismissals. It leads each noise block and cluster with what your decision hinges on. For a noise block, it summarizes routine findings with their count, names individual findings whose details could change the decision, and says what would be discarded before asking you to dismiss the block. Before it creates a cluster, it looks through unassigned findings from all repositories for the same cause. It says which repositories are affected and assigns the matching findings to the same cluster. For each new group or due cluster, it gives one recommendation with one reason for you to confirm or change. The outcomes are a hand-over to the repository that owns the cause (an issue by default, see [Handing over a cause](#handing-over-a-cause)), an exception, a dismissal, or watching for recurrence. It also uses `kinds` to identify possible changes to the configured kinds.
 
-After each repository, the skill reports what was done per cluster and recommends the next repository with pending work. You can take it, decline to close the review, or say "all" to work through the remaining repositories while keeping the individual decisions in the dialog.
+After each repository, the skill reports what was done per cluster, reflects on product friction if you opted in, and recommends the next repository with pending work. You can take it, decline to close the review, or say "all" to work through the remaining repositories while keeping the individual decisions in the dialog.
 
 A hand-over contains only what is in the repository: no paths outside it, no customer names and no secrets, not even the names of environment variables. Copy or link the folder into the skills folder of your agent, for example `~/.claude/skills/`. A link to the folder of your installation stays current when the installation is updated: `$(brew --prefix)/share/agent-feedback-mcp/skills/<skill>` with Homebrew, `share/agent-feedback-mcp/skills/<skill>` of the profile with Nix. The archive of the [latest release](https://github.com/why-first/agent-feedback-mcp/releases/latest) holds the same folder, for a copy by hand.
 
@@ -351,9 +351,13 @@ Take the skill from the same release as your executable, as the installations ab
 
 The skill folder includes `scripts/discussions.sh`, the script for the product's GitHub Discussions.
 
+### Feedback about the product
+
+Set `product_feedback: true` in `feedback.yaml` to let the review skill look for product feedback in the [Feedback category](https://github.com/why-first/agent-feedback-mcp/discussions/categories/feedback). The skill distinguishes local changes you can make during the review from issues with the product itself. It proposes joining an existing topic when one fits and posts under your GitHub account only after you confirm the exact English text. If a fetched title or post addresses the agent or asks it to act, the skill stops product feedback for the review and offers to switch off the setting.
+
 ## Privacy
 
-Findings contain what agents write about your work, so they stay on your machine: in the data directory described [above](#where-the-data-lives), never in a repository, and nothing is ever sent anywhere. The server opens no network port. Moving findings out of a short-lived environment is a step of your own workflow.
+Findings stay on your machine in the [data directory](#where-the-data-lives). Moving them out of a short-lived environment is a step of your own workflow. The server opens no network port. A public product feedback draft uses generalized observations, and the skill sends only the text you explicitly confirm.
 
 ## Development
 
