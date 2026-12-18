@@ -95,7 +95,7 @@ Agent Feedback MCP is one native executable without dependencies for macOS and L
    brew install why-first/tap/agent-feedback-mcp
    ```
 
-   `brew upgrade` brings new releases. The executable is `$(brew --prefix)/bin/agent-feedback-mcp`, for example `/opt/homebrew/bin/agent-feedback-mcp`, and stays at that path across upgrades. `feedback.example.yaml` lies in `$(brew --prefix)/share/agent-feedback-mcp/`.
+   `brew upgrade` brings new releases. The executable is `$(brew --prefix)/bin/agent-feedback-mcp`, for example `/opt/homebrew/bin/agent-feedback-mcp`, and stays at that path across upgrades. `feedback.example.yaml` lies in `$(brew --prefix)/share/agent-feedback-mcp/`. The tap publishes a new release shortly after it appears on GitHub; until then `brew upgrade` keeps the previous version, and `brew info why-first/tap/agent-feedback-mcp` shows the version the tap offers.
 
    **With [Nix](https://nixos.org)** from the [Why First packages](https://github.com/why-first/packages) flake, on Apple Silicon Macs and Linux:
 
