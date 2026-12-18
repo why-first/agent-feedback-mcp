@@ -111,7 +111,7 @@ flowchart TD
     match["Match: clusters of all repositories, handled ones included, against the unassigned findings of all repositories"] --> assign
     assign["Assign findings to known clusters and report the assignments"] --> correct["Apply corrections, using assign none to return findings to the unassigned list"] --> noise["Noise first: count, decision-relevant details and one dismissal decision per block"] --> group
     group["Group by cause and sweep all repositories for each new group"] --> more{"A due cluster or new group left?"}
-    more -- yes --> rec["Present it and recommend one action using the rules below"]
+    more -- yes --> rec["Check who owns the cause, then present it and recommend one action"]
     rec --> answer{"Your answer"}
     answer -- "yes" --> act["Carry it out"]
     answer -- "no, instead X" --> act
@@ -140,7 +140,9 @@ For each cluster the skill comes to one conclusion and puts it to you with one r
 |---|---|
 | Agent Feedback MCP owns the cause | Use product feedback when enabled and available. Otherwise, present the cluster without a hand-over. |
 | Machine or setup cause | Hand it over to the repository that defines the setup if you name one. Otherwise, the skill presents the cluster without a hand-over. |
-| The cause shows in two or more repositories, or its file or rule lives in something shared | Hand-over to the repository that owns it, found by lookup, not to the repositories that observed it |
+| The cluster spans two or more repositories, or the proposed change would add configuration commonly supplied by a shared source, such as a tool pin, lint or format setup, or a workflow | Check the sources the reporting repository already uses, for example through its import and include lists. If a source is meant to supply the change, its repository is the candidate owner. |
+| The element comes from a shared source, such as a library or tool | Look up the repository that owns the shared source. |
+| The change belongs in the reporting repository after checking shared sources, and the element named in `where` is part of that repository | The reporting repository owns the cause. |
 | A `blocked` finding that still stands (a resolved blocker is dismissed) | Hand-over |
 | A group that resembles two or more earlier dismissals | Exception for the agents, so the reports stop |
 | A handled cause comes back (`recurrence: returned`) | The handling did not hold: a stronger change, not the same again |
