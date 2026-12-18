@@ -23,8 +23,9 @@ pub fn submit(server: &mut Server, input: &str) -> Result<String> {
 
 const HELPED_SHOWN: usize = 10;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub enum Status {
+    #[default]
     Open,
     Addressed,
     All,
@@ -95,7 +96,7 @@ impl Scope {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Default, Clone)]
 pub struct Filter {
     pub repo: Option<Scope>,
     pub status: Status,
@@ -182,14 +183,7 @@ impl Filter {
 
     /// The options of `summary`: `--repo` and `--since`.
     pub fn for_summary(args: &[String]) -> Result<Filter> {
-        let mut filter = Filter {
-            repo: None,
-            status: Status::Open,
-            kind: None,
-            place: None,
-            cluster: None,
-            since: None,
-        };
+        let mut filter = Filter::default();
         for (flag, value) in options(args, &["--repo", "--since"])? {
             if flag == "--repo" {
                 filter.repo = Some(repository(&value));
@@ -1031,26 +1025,57 @@ pub fn json_flag(args: &[String]) -> (Vec<String>, bool) {
     (rest, json)
 }
 
-/// The repositories with open findings, the most affected first.
+#[derive(Default)]
+struct RepoReview<'a> {
+    open: usize,
+    unassigned: usize,
+    due: usize,
+    last: &'a str,
+}
+
+/// The repositories with open findings, in review order.
 #[must_use]
 pub fn repos(dataset: &Dataset) -> String {
-    let mut repos: BTreeMap<&str, (usize, &str)> = BTreeMap::new();
+    let mut repos: BTreeMap<&str, RepoReview> = BTreeMap::new();
     for iteration in &dataset.iterations {
         let entry = repos.entry(&iteration.name).or_default();
-        entry.0 += iteration.findings.iter().filter(|f| !f.addressed).count();
-        entry.1 = iteration.ts.get(..10).unwrap_or(&iteration.ts);
+        for finding in iteration.findings.iter().filter(|f| !f.addressed) {
+            entry.open += 1;
+            entry.unassigned += usize::from(finding.cluster.is_none());
+        }
+        entry.last = iteration.ts.get(..10).unwrap_or(&iteration.ts);
     }
-    let mut repos: Vec<(&str, (usize, &str))> = repos
+    for standing in standings(dataset, &Filter::default())
         .into_iter()
-        .filter(|(_, (open, _))| *open > 0)
+        .filter(Standing::due)
+    {
+        for repo in standing.repos {
+            repos.entry(repo).or_default().due += 1;
+        }
+    }
+    let mut repos: Vec<_> = repos
+        .into_iter()
+        .filter(|(_, review)| review.open > 0)
         .collect();
-    repos.sort_by(|a, b| b.1.0.cmp(&a.1.0).then(a.0.cmp(b.0)));
+    repos.sort_by(|(a, x), (b, y)| {
+        (y.due, y.unassigned, y.open, a).cmp(&(x.due, x.unassigned, x.open, b))
+    });
     if repos.is_empty() {
         return "no open findings\n".to_string();
     }
-    let mut out = String::from("repository | open findings | last feedback\n");
-    for (repo, (open, last)) in repos {
-        let _ = writeln!(out, "  {repo} | {open} | {last}");
+    let mut out =
+        String::from("repository | open findings | unassigned | due clusters | last feedback\n");
+    for (
+        repo,
+        RepoReview {
+            open,
+            unassigned,
+            due,
+            last,
+        },
+    ) in repos
+    {
+        let _ = writeln!(out, "  {repo} | {open} | {unassigned} | {due} | {last}");
     }
     out
 }

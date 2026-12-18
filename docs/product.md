@@ -104,7 +104,7 @@ flowchart TD
     start(["/agent-feedback-review"]) --> pre["Preconditions: executable at the version the skill names, merge collected files with import; what a hand-over needs is checked only when one happens"]
     pre --> scope{"Open findings in the current repository?"}
     scope -- yes --> overview
-    scope -- no --> pick["repos: you pick one with findings"] --> overview
+    scope -- no --> pick["repos: open findings, unassigned, due clusters, last feedback"] --> overview
     overview["Overview: summary, helped list, clusters line"] --> match
     match["Match: clusters of all repositories, handled ones included, against the unassigned findings of all repositories"] --> assign
     assign["Assign findings to known clusters and report the assignments"] --> correct["Apply corrections, using assign none to return findings to the unassigned list"] --> noise["Noise first: noticed singletons, one line each, one yes"] --> group
@@ -119,6 +119,8 @@ flowchart TD
 ```
 
 Matching always looks at all repositories, whatever repository you started in, because a cause often sits in something they share.
+
+`repos` ranks repositories with open findings by due clusters, unassigned findings, open findings and name, in that order. A cluster shared by several repositories counts for each of them.
 
 ### The recommendation
 

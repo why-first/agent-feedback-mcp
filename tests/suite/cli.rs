@@ -244,7 +244,7 @@ fn the_repositories_with_open_findings_are_listed_most_affected_first() {
     assert_eq!(
         cli::repos(&fixture.store().load().unwrap()),
         format!(
-            "repository | open findings | last feedback\n  example-org/alpha | 3 | {today}\n  example-org/beta | 1 | {today}\n"
+            "repository | open findings | unassigned | due clusters | last feedback\n  example-org/alpha | 3 | 3 | 0 | {today}\n  example-org/beta | 1 | 1 | 0 | {today}\n"
         )
     );
     let ids: Vec<String> = fixture.store().load().unwrap().iterations[3]
@@ -257,6 +257,38 @@ fn the_repositories_with_open_findings_are_listed_most_affected_first() {
         .address(&ids, None, DEFAULT_RETENTION_DAYS)
         .unwrap();
     assert!(!cli::repos(&fixture.store().load().unwrap()).contains("beta"));
+}
+
+// @verifies REQ-0019
+#[test]
+fn repos_prioritizes_due_clusters_then_unassigned_findings() {
+    let fixture = Fixture::new();
+    filled(&fixture);
+    let ids = open_ids(&fixture);
+    let store = fixture.store();
+    let waiting = store
+        .create_cluster("waiting", "below threshold", Some(3))
+        .unwrap();
+    let due = store
+        .create_cluster("due", "spans repositories", Some(2))
+        .unwrap();
+    store.assign(&waiting, &ids[..2]).unwrap();
+    store.assign(&due, &ids[2..]).unwrap();
+    stored(&fixture, "c", None, "gamma");
+    stored(&fixture, "d", None, "delta");
+    store.assign(&waiting, &["d.1".to_string()]).unwrap();
+    let today = agent_feedback_mcp::store::timestamp();
+    let today = today.get(..10).unwrap();
+    assert_eq!(
+        cli::repos(&store.load().unwrap()),
+        format!(
+            "repository | open findings | unassigned | due clusters | last feedback\n  \
+            example-org/alpha | 3 | 0 | 1 | {today}\n  \
+            example-org/beta | 1 | 0 | 1 | {today}\n  \
+            gamma | 1 | 1 | 0 | 2026-02-01\n  \
+            delta | 1 | 0 | 0 | 2026-02-01\n"
+        )
+    );
 }
 
 // @verifies REQ-0012
@@ -1107,10 +1139,10 @@ fn a_name_that_several_repositories_carry_is_refused_with_the_candidates() {
     stored(&fixture, "c", Some("github.com"), "group/subgroup/name");
     assert_eq!(
         cli::repos(&fixture.store().load().unwrap()),
-        "repository | open findings | last feedback\n  \
-        github.com/group/subgroup/name | 1 | 2026-02-01\n  \
-        gitlab.example/group/subgroup/name | 1 | 2026-02-01\n  \
-        other/subgroup/name | 1 | 2026-02-01\n"
+        "repository | open findings | unassigned | due clusters | last feedback\n  \
+        github.com/group/subgroup/name | 1 | 1 | 0 | 2026-02-01\n  \
+        gitlab.example/group/subgroup/name | 1 | 1 | 0 | 2026-02-01\n  \
+        other/subgroup/name | 1 | 1 | 0 | 2026-02-01\n"
     );
     assert_eq!(
         brief(&fixture, "Subgroup/Name").unwrap_err().to_string(),

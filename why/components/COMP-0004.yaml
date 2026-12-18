@@ -4,7 +4,7 @@ purpose: Starts the server and offers the commands with which a person or a skil
 scope:
 - Dispatches the subcommands and reports failures with an exit code.
 - Resolves the repository a command is narrowed to against the findings and refuses a name that several repositories carry.
-- Prints the summary, for one repository with the way its causes are handed over, the list of findings, the repositories with open findings and the configuration check.
+- Prints the summary, for one repository with the way its causes are handed over, the list of findings, the repositories with open findings ranked by review workload and the configuration check.
 - Stores a submission read from standard input and prints the instructions for clients without MCP.
 - Creates clusters and prints their ids, lists clusters with count and due state and, for handled ones, whether the cause returned, assigns findings to clusters or returns them to the unassigned list, and updates cluster titles, descriptions, statuses and thresholds.
 - Lists how often each kind was chosen.
