@@ -93,7 +93,7 @@ fn addressed_findings_leave_the_open_counts() {
         .clone();
     fixture
         .store()
-        .address(&[id], None, DEFAULT_RETENTION_DAYS)
+        .address(&[id], "resolved", None, DEFAULT_RETENTION_DAYS)
         .unwrap();
     let text = cli::summary(
         &fixture.store().load().unwrap(),
@@ -101,6 +101,49 @@ fn addressed_findings_leave_the_open_counts() {
     );
     assert!(text.contains("findings: 3 open, 1 addressed\n"));
     assert!(text.contains("  AGENTS.md | 1 | extra-steps | missing-context\n"));
+}
+
+// @verifies REQ-0013
+#[test]
+fn outcome_shares_include_live_and_purged_findings_by_repository() {
+    let fixture = Fixture::new();
+    filled(&fixture);
+    let ids = open_ids(&fixture);
+    let store = fixture.store();
+    store
+        .append(&json!({"ts": "2020-01-01T00:00:00Z", "addressed": [&ids[0]]}))
+        .unwrap();
+    store
+        .append(&json!({"ts": "2020-01-01T00:00:00Z", "tally": {
+            "repo": "example-org/alpha", "kinds": {"tool-gap": {"count": 1, "last": "2019-12-01"}}
+        }}))
+        .unwrap();
+    store.address(&ids[3..], "exception", None, 365).unwrap();
+    let summary = |options: &[&str]| {
+        let dataset = store.load().unwrap();
+        let filter = Filter::for_summary(&args(options))
+            .unwrap()
+            .resolved(&dataset)
+            .unwrap();
+        cli::summary(&dataset, &filter)
+    };
+    assert!(summary(&[]).contains("exception 1 (33%)"));
+    assert!(summary(&["--repo", "alpha"]).contains("without outcome 2 (100%)"));
+    assert!(!summary(&["--repo", "beta"]).contains("without outcome 2"));
+    store.address(&ids[1..2], "handed-over", None, 0).unwrap();
+    store.address(&ids[2..3], "resolved", None, 365).unwrap();
+    let all = summary(&[]);
+    assert!(all.contains("outcomes: handed-over 1 (20%), resolved 1 (20%), exception 1 (20%), noise 0 (0%), dismissed 0 (0%), without outcome 2 (40%)"), "{all}");
+    let alpha = summary(&["--repo", "alpha"]);
+    assert!(
+        alpha.contains("handed-over 1 (25%)") && alpha.contains("without outcome 2 (50%)"),
+        "{alpha}"
+    );
+    let since = summary(&["--repo", "alpha", "--since", "2000-01-01"]);
+    assert!(
+        since.contains("resolved 1 (100%)") && since.contains("without outcome 0 (0%)"),
+        "{since}"
+    );
 }
 
 // @verifies REQ-0014
@@ -124,7 +167,12 @@ fn findings_can_be_filtered_by_repository_status_kind_and_place() {
     let id = dataset.iterations[0].findings[2].id.clone();
     fixture
         .store()
-        .address(std::slice::from_ref(&id), None, DEFAULT_RETENTION_DAYS)
+        .address(
+            std::slice::from_ref(&id),
+            "resolved",
+            None,
+            DEFAULT_RETENTION_DAYS,
+        )
         .unwrap();
     let dataset = fixture.store().load().unwrap();
     let after = |options: &[&str]| cli::findings(&dataset, &Filter::parse(&args(options)).unwrap());
@@ -294,7 +342,7 @@ fn the_repositories_with_open_findings_are_listed_most_affected_first() {
         .collect();
     fixture
         .store()
-        .address(&ids, None, DEFAULT_RETENTION_DAYS)
+        .address(&ids, "resolved", None, DEFAULT_RETENTION_DAYS)
         .unwrap();
     assert!(!cli::repos(&fixture.store().load().unwrap()).contains("beta"));
 }
@@ -343,6 +391,7 @@ fn an_addressed_finding_shows_its_note() {
         .store()
         .address(
             std::slice::from_ref(&id),
+            "handed-over",
             Some("https://example.org/issues/7"),
             DEFAULT_RETENTION_DAYS,
         )
@@ -352,6 +401,12 @@ fn an_addressed_finding_shows_its_note() {
         &Filter::parse(&args(&["--status", "addressed"])).unwrap(),
     );
     assert!(list.contains(" | addressed\n"));
+    assert!(list.contains("  outcome: handed-over\n"));
+    let brief = cli::findings_brief(
+        &fixture.store().load().unwrap(),
+        &Filter::parse(&args(&["--status", "addressed"])).unwrap(),
+    );
+    assert!(brief.ends_with(" | outcome: handed-over\n"));
     assert!(
         list.ends_with("  note: https://example.org/issues/7\n"),
         "{list}"
@@ -366,10 +421,22 @@ fn an_addressed_finding_shows_its_note() {
 // @verifies REQ-0012
 #[test]
 fn the_arguments_of_address_are_checked() {
-    let parsed = cli::address_arguments(&args(&["a.1", "--note", " see issue ", "b.2"])).unwrap();
+    let arguments = args(&[
+        "a.1",
+        "--note",
+        " see issue ",
+        "b.2",
+        "--outcome",
+        "handed-over",
+    ]);
+    let parsed = cli::address_arguments(&arguments).unwrap();
     assert_eq!(
         parsed,
-        (args(&["a.1", "b.2"]), Some("see issue".to_string()))
+        (
+            args(&["a.1", "b.2"]),
+            "handed-over",
+            Some("see issue".to_string())
+        )
     );
     let error = |items: &[&str]| {
         cli::address_arguments(&args(items))
@@ -381,6 +448,8 @@ fn the_arguments_of_address_are_checked() {
     assert!(error(&["a.1", "--note"]).contains("--note needs a text"));
     assert!(error(&["a.1", "--note", " "]).contains("--note needs a text"));
     assert!(error(&["a.1", "--force"]).contains("unknown option: --force"));
+    assert!(error(&["a.1"]).contains("--outcome is required"));
+    assert!(error(&["a.1", "--outcome"]).contains("--outcome needs a value"));
 }
 
 // @verifies REQ-0020
@@ -582,7 +651,18 @@ fn address_reports_expired_findings_and_replaces_the_purge_command() {
     assert_eq!(output.status.code(), Some(2));
     assert!(!String::from_utf8_lossy(&output.stderr).contains("agent-feedback-mcp purge"));
 
-    let output = run(&["address", &ids[1], "--note", "issue 7"]);
+    let output = run(&["address", &ids[1], "--outcome", "unknown"]);
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("--outcome takes"));
+
+    let output = run(&[
+        "address",
+        &ids[1],
+        "--outcome",
+        "handed-over",
+        "--note",
+        "issue 7",
+    ]);
     assert!(output.status.success(), "{output:?}");
     assert_eq!(
         output.stdout,
@@ -593,7 +673,7 @@ fn address_reports_expired_findings_and_replaces_the_purge_command() {
     assert!(listed.contains(&ids[1]) && listed.contains("note: issue 7"));
     assert!(!listed.contains(&ids[0]));
 
-    let output = run(&["address", &ids[2]]);
+    let output = run(&["address", &ids[2], "--outcome", "dismissed"]);
     assert!(output.status.success(), "{output:?}");
     assert_eq!(output.stdout, b"addressed 1 findings\n");
 }
@@ -619,7 +699,10 @@ fn kinds_are_counted_with_purged_findings_and_unused_ones_show() {
     assert!(before.starts_with("iterations: 4, findings: 4 (purged ones included)\nkind | findings | share | last used\n"), "{before}");
     assert!(before.contains(&format!("  tool-gap | 1 | 25% | {today}\n")));
     assert!(before.contains("  other | 0 | 0% | never\n"));
-    assert_eq!(fixture.store().address(&ids, None, 0).unwrap(), 4);
+    assert_eq!(
+        fixture.store().address(&ids, "resolved", None, 0).unwrap(),
+        4
+    );
     assert_eq!(kinds(&[]), before);
     assert!(kinds(&["--repo", "beta"]).contains("  late-failure | 1 | 100% |"));
     assert!(kinds(&["--repo", "beta"]).contains("  tool-gap | 0 | 0% | never\n"));
@@ -765,6 +848,7 @@ fn findings_are_printed_as_a_json_array_with_the_same_filters() {
         .store()
         .address(
             std::slice::from_ref(&id),
+            "handed-over",
             Some("issue 7"),
             DEFAULT_RETENTION_DAYS,
         )
@@ -783,6 +867,7 @@ fn findings_are_printed_as_a_json_array_with_the_same_filters() {
     assert_eq!(first["repo"], "example-org/alpha");
     assert_eq!(first["host"], "github.com");
     assert_eq!(first["status"], "addressed");
+    assert_eq!(first["outcome"], "handed-over");
     assert_eq!(first["note"], "issue 7");
     assert_eq!(first["cluster"], json!(cluster));
     assert_eq!(first["kind"], "stale-context");
@@ -791,6 +876,7 @@ fn findings_are_printed_as_a_json_array_with_the_same_filters() {
     assert!(first["ts"].as_str().unwrap().ends_with('Z') && first["ref"] == "abc123");
     assert!(first["evidence"].is_string() && first["change"].is_string());
     assert!(all[1]["cluster"].is_null() && all[1]["note"] == "" && all[1]["status"] == "open");
+    assert!(all[1]["outcome"].is_null());
     assert_eq!(list(&["--repo", "beta"]).as_array().unwrap().len(), 1);
     assert_eq!(list(&["--kind", "nothing"]), json!([]));
 }
@@ -947,6 +1033,37 @@ fn a_handled_cluster_is_calm_until_enough_iterations_passed_and_returned_at_the_
             "  recurrence: returned: 1 of 4 iterations since 2026-01-10 (before: 2 of 10)\n"
         ),
         "{listing}"
+    );
+}
+
+// @verifies REQ-0013
+#[test]
+fn summary_counts_the_recurrence_of_handed_over_clusters() {
+    let check = |count, hit, expected| {
+        let fixture = Fixture::new();
+        let after = vec![("2026-02-01", hit); count];
+        handled_cluster(&fixture, &after);
+        let dataset = fixture.store().load().unwrap();
+        for options in [&[][..], &["--repo", "demo"][..]] {
+            let filter = Filter::for_summary(&args(options)).unwrap();
+            let summary = cli::summary(&dataset, &filter);
+            assert!(summary.contains(expected), "{summary}");
+        }
+    };
+    check(
+        5,
+        false,
+        "handed-over clusters: 0 held, 1 calm, 0 returned\n",
+    );
+    check(
+        15,
+        false,
+        "handed-over clusters: 1 held, 0 calm, 0 returned\n",
+    );
+    check(
+        1,
+        true,
+        "handed-over clusters: 0 held, 0 calm, 1 returned\n",
     );
 }
 

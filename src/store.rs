@@ -1,7 +1,7 @@
 //! The collected findings: one JSON Lines file in the local data directory.
 //!
-//! A line is an iteration with its findings, a note that findings are addressed, a cluster, an assignment of findings
-//! to a cluster or to none, or the tally of purged findings by kind. Only `address` can rewrite the file.
+//! A line is an iteration with its findings, an address record, a cluster, an assignment of findings
+//! to a cluster or to none, or the tally of purged findings. Only `address` can rewrite the file.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs::{self, OpenOptions};
@@ -22,6 +22,9 @@ pub const WATCHING: &str = "watching";
 pub const UNASSIGNED: &str = "none";
 pub const DEFAULT_THRESHOLD: usize = 10;
 
+pub const OUTCOMES: [&str; 5] = ["handed-over", "resolved", "exception", "noise", "dismissed"];
+pub const WITHOUT_OUTCOME: &str = "without outcome";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Finding {
     pub id: String,
@@ -31,6 +34,7 @@ pub struct Finding {
     pub evidence: String,
     pub change: String,
     pub addressed: bool,
+    pub outcome: Option<String>,
     /// What the person who addressed the finding wrote down, such as the link to an issue.
     pub note: String,
     /// The id of the cluster the finding was assigned to.
@@ -59,13 +63,24 @@ pub struct ClusterUpdate {
     pub threshold: Option<usize>,
 }
 
-/// How often a kind was used by findings that have since been deleted.
+/// Counts of findings that have since been deleted, for one repository and purge.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tally {
     pub repo: Identity,
-    pub kind: String,
+    pub kinds: BTreeMap<String, KindTally>,
+    pub outcomes: BTreeMap<String, usize>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct KindTally {
     pub count: usize,
     pub last: String,
+}
+
+#[derive(Default)]
+struct PurgeCounts {
+    kinds: BTreeMap<String, KindTally>,
+    outcomes: BTreeMap<String, usize>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -235,6 +250,7 @@ fn iteration(record: &Value) -> Option<Iteration> {
                         evidence: text(f, "evidence"),
                         change: text(f, "change"),
                         addressed: false,
+                        outcome: None,
                         note: String::new(),
                         cluster: None,
                         addressed_at: String::new(),
@@ -261,24 +277,50 @@ fn cluster(record: &Value) -> Cluster {
     }
 }
 
-fn tallies(record: &Value) -> Vec<Tally> {
-    let repo = identity(record);
-    let Some(kinds) = record.get("kinds").and_then(Value::as_object) else {
-        return Vec::new();
-    };
-    kinds
-        .iter()
-        .map(|(kind, entry)| Tally {
-            repo: repo.clone(),
-            kind: kind.clone(),
-            count: entry
-                .get("count")
-                .and_then(Value::as_u64)
-                .and_then(|n| usize::try_from(n).ok())
-                .unwrap_or_default(),
-            last: text(entry, "last"),
+fn count(value: &Value) -> usize {
+    value
+        .as_u64()
+        .and_then(|n| usize::try_from(n).ok())
+        .unwrap_or_default()
+}
+
+fn tally(record: &Value) -> Tally {
+    let kinds: BTreeMap<_, _> = record["kinds"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(kind, entry)| {
+            (
+                kind.clone(),
+                KindTally {
+                    count: count(&entry["count"]),
+                    last: text(entry, "last"),
+                },
+            )
         })
-        .collect()
+        .collect();
+    let outcomes = match record["outcomes"].as_object() {
+        Some(entries) => entries
+            .iter()
+            .map(|(outcome, value)| (outcome.clone(), count(value)))
+            .collect(),
+        None => BTreeMap::from([(
+            WITHOUT_OUTCOME.to_string(),
+            kinds.values().map(|entry| entry.count).sum(),
+        )]),
+    };
+    Tally {
+        repo: identity(record),
+        kinds,
+        outcomes,
+    }
+}
+
+#[derive(Clone)]
+struct Address {
+    note: String,
+    at: String,
+    outcome: Option<String>,
 }
 
 fn cluster_record(cluster: &Cluster) -> Value {
@@ -351,7 +393,7 @@ impl Store {
 
     fn parse(&self, lines: &[String], report: bool) -> Dataset {
         let mut dataset = Dataset::default();
-        let mut addressed: HashMap<String, (String, String)> = HashMap::new();
+        let mut addressed = HashMap::new();
         let mut assigned: HashMap<String, String> = HashMap::new();
         for (number, line) in lines.iter().enumerate() {
             let Ok(record) = serde_json::from_str::<Value>(line) else {
@@ -365,9 +407,16 @@ impl Store {
                 continue;
             };
             if record.get("addressed").is_some() {
-                let (note, at) = (text(&record, "note"), text(&record, "ts"));
+                let address = Address {
+                    note: text(&record, "note"),
+                    at: text(&record, "ts"),
+                    outcome: record["outcome"]
+                        .as_str()
+                        .filter(|value| OUTCOMES.contains(value))
+                        .map(str::to_string),
+                };
                 for id in strings(&record, "addressed") {
-                    addressed.insert(id, (note.clone(), at.clone()));
+                    addressed.insert(id, address.clone());
                 }
             } else if record.get("cluster").is_some() {
                 let cluster = cluster(&record);
@@ -384,8 +433,8 @@ impl Store {
                         assigned.insert(id, cluster.clone());
                     }
                 }
-            } else if let Some(tally) = record.get("tally") {
-                dataset.tally.extend(tallies(tally));
+            } else if let Some(record) = record.get("tally") {
+                dataset.tally.push(tally(record));
             } else if let Some(iteration) = iteration(&record) {
                 dataset.iterations.push(iteration);
             }
@@ -395,10 +444,11 @@ impl Store {
             .iter_mut()
             .flat_map(|i| i.findings.iter_mut())
         {
-            if let Some((note, at)) = addressed.get(&finding.id) {
+            if let Some(address) = addressed.get(&finding.id) {
                 finding.addressed = true;
-                finding.note.clone_from(note);
-                finding.addressed_at.clone_from(at);
+                finding.note.clone_from(&address.note);
+                finding.addressed_at.clone_from(&address.at);
+                finding.outcome.clone_from(&address.outcome);
             }
             finding.cluster = assigned
                 .get(&finding.id)
@@ -409,16 +459,20 @@ impl Store {
         dataset
     }
 
-    /// Mark known findings as addressed with an optional note, then return how many expired findings were removed.
+    /// Record the outcome and optional note, then return how many expired findings were removed.
     pub fn address(
         &self,
         ids: &[String],
+        outcome: &str,
         note: Option<&str>,
         retention_days: u32,
     ) -> Result<usize> {
+        if !OUTCOMES.contains(&outcome) {
+            bail!("--outcome takes {}", OUTCOMES.join(", "));
+        }
         let dataset = self.load()?;
         require_known(&dataset, ids)?;
-        let mut record = json!({"ts": timestamp(), "addressed": ids});
+        let mut record = json!({"ts": timestamp(), "addressed": ids, "outcome": outcome});
         if let Some(note) = note {
             record["note"] = json!(note);
         }
@@ -524,8 +578,8 @@ impl Store {
 
     /// Remove the findings that were addressed more than `retention_days` days ago and the notes about them, except
     /// the findings of watched clusters, and the clusters that are no longer watched, have no finding left and were
-    /// not written within the retention period. Iterations stay, so rates remain correct, and the kinds of the removed
-    /// findings are counted in a tally. Returns how many findings were removed.
+    /// not written within the retention period. Iterations stay, and a tally keeps the kinds and outcomes of the
+    /// removed findings. Returns how many findings were removed.
     fn purge_addressed(&self, retention_days: u32) -> Result<usize> {
         let lines = self.lines()?;
         let dataset = self.parse(&lines, false);
@@ -541,10 +595,15 @@ impl Store {
                 .iter()
                 .any(|c| c.status == WATCHING && f.cluster.as_deref() == Some(c.id.as_str()))
         };
-        let purged: HashSet<&str> = findings
+        let purged: HashMap<&str, &str> = findings
             .iter()
             .filter(|f| f.addressed && f.addressed_at <= cutoff && !in_watched_cluster(f))
-            .map(|f| f.id.as_str())
+            .map(|f| {
+                (
+                    f.id.as_str(),
+                    f.outcome.as_deref().unwrap_or(WITHOUT_OUTCOME),
+                )
+            })
             .collect();
         let known: HashSet<&str> = findings.iter().map(|f| f.id.as_str()).collect();
         let members_of = |cluster: &Cluster| -> Vec<&str> {
@@ -552,7 +611,7 @@ impl Store {
                 .iter()
                 .filter(|f| f.cluster.as_deref() == Some(cluster.id.as_str()))
                 .map(|f| f.id.as_str())
-                .filter(|id| !purged.contains(id))
+                .filter(|id| !purged.contains_key(id))
                 .collect()
         };
         let retained: Vec<(&Cluster, Vec<&str>)> = dataset
@@ -567,7 +626,7 @@ impl Store {
             return Ok(0);
         }
         let mut removed = 0;
-        let mut counted: BTreeMap<(Identity, String), (usize, String)> = BTreeMap::new();
+        let mut counted: BTreeMap<Identity, PurgeCounts> = BTreeMap::new();
         let mut kept = String::new();
         let mut keep_line = |record: &str| {
             kept.push_str(record);
@@ -581,7 +640,7 @@ impl Store {
             if record.get("addressed").is_some() {
                 let remaining: Vec<String> = strings(&record, "addressed")
                     .into_iter()
-                    .filter(|id| known.contains(id.as_str()) && !purged.contains(id.as_str()))
+                    .filter(|id| known.contains(id.as_str()) && !purged.contains_key(id.as_str()))
                     .collect();
                 if !remaining.is_empty() {
                     record["addressed"] = json!(remaining);
@@ -593,31 +652,33 @@ impl Store {
                 if let Some(items) = record.get_mut("findings").and_then(Value::as_array_mut) {
                     let before = items.len();
                     items.retain(|f| {
-                        let drop = purged.contains(text(f, "id").as_str());
-                        if drop {
-                            let entry = counted.entry((repo.clone(), text(f, "kind"))).or_default();
-                            entry.0 += 1;
-                            if ts > entry.1 {
-                                entry.1.clone_from(&ts);
-                            }
+                        let Some(&outcome) = purged.get(text(f, "id").as_str()) else {
+                            return true;
+                        };
+                        let counts = counted.entry(repo.clone()).or_default();
+                        *counts.outcomes.entry(outcome.to_string()).or_default() += 1;
+                        let entry = counts.kinds.entry(text(f, "kind")).or_default();
+                        entry.count += 1;
+                        if ts > entry.last {
+                            entry.last.clone_from(&ts);
                         }
-                        !drop
+                        false
                     });
                     removed += before - items.len();
                 }
                 keep_line(&record.to_string());
             }
         }
-        let mut repos: BTreeMap<&Identity, serde_json::Map<String, Value>> = BTreeMap::new();
-        for ((repo, kind), (count, last)) in &counted {
-            repos
-                .entry(repo)
-                .or_default()
-                .insert(kind.clone(), json!({"count": count, "last": last}));
-        }
-        for (repo, kinds) in repos {
+        for (repo, counts) in counted {
+            let kinds: serde_json::Map<String, Value> = counts
+                .kinds
+                .into_iter()
+                .map(|(kind, entry)| (kind, json!({"count": entry.count, "last": entry.last})))
+                .collect();
             keep_line(
-                &json!({"ts": timestamp(), "tally": {"repo": repo.path, "host": repo.host(), "kinds": kinds}})
+                &json!({"ts": timestamp(), "tally": {
+                    "repo": repo.path, "host": repo.host(), "kinds": kinds, "outcomes": counts.outcomes
+                }})
                     .to_string(),
             );
         }

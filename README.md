@@ -234,11 +234,11 @@ A repository is the host and the full path of the remote of its checkout, for ex
 
 Everything that belongs to your machine is in one directory: `feedback.yaml` and `data/findings.jsonl`. It is `~/.agent-feedback-mcp` unless the environment variable `AGENT_FEEDBACK_MCP_HOME` names another directory. The server, `submit` and every evaluation command use the same one.
 
-`findings.jsonl` is one JSON line per iteration with its findings, plus lines that record what you did with them: findings addressed, clusters, assignments and the tally of purged findings by kind. Do not edit it by hand, read it through the commands below.
+`findings.jsonl` is one JSON line per iteration with its findings, plus lines that record what you did with them: findings addressed, clusters, assignments and the tally of purged findings by kind and outcome. Do not edit it by hand, read it through the commands below.
 
 ## Evaluating the findings
 
-The commands read the findings of every repository unless you narrow them with `--repo`, which takes a [name of the repository](#how-a-repository-is-named) or the absolute path of a folder in it. `--since DAY` (`2026-11-29`) limits `summary` and `findings` to iterations from that day on, which shows whether a change held.
+The commands read the findings of every repository unless you narrow them with `--repo`, which takes a [name of the repository](#how-a-repository-is-named) or the absolute path of a folder in it. `--since DAY` (`2026-11-29`) limits `summary` and `findings` to iterations from that day on.
 
 ```bash
 agent-feedback-mcp summary [--repo NAME|PATH] [--since DAY]
@@ -249,7 +249,7 @@ agent-feedback-mcp clusters [--repo NAME|PATH] [--status watching|issue|exceptio
 agent-feedback-mcp cluster new TITLE --about TEXT [--threshold N]
 agent-feedback-mcp cluster set ID [--title TEXT] [--about TEXT] [--status S] [--threshold N]
 agent-feedback-mcp assign CLUSTER|none ID...
-agent-feedback-mcp address ID... [--note TEXT]
+agent-feedback-mcp address ID... --outcome handed-over|resolved|exception|noise|dismissed [--note TEXT]
 agent-feedback-mcp import FILE|-
 agent-feedback-mcp check
 ```
@@ -260,7 +260,9 @@ A summary of three iterations looks like this:
 
 ```text
 iterations: 3, smooth: 1 (33%)
-findings: 3 open, 0 addressed
+findings: 3 open, 1 addressed
+outcomes: handed-over 1 (100%), resolved 0 (0%), exception 0 (0%), noise 0 (0%), dismissed 0 (0%), without outcome 0 (0%)
+handed-over clusters: 0 held, 1 calm, 0 returned
 open findings by place: where | count | worst consequence | kinds
   AGENTS.md | 2 | rework | stale-context
   mise.toml | 1 | noticed | tool-gap
@@ -273,13 +275,14 @@ helped (keep as is): count | what
 The commands that change something take finding ids from `findings`, which prints one first line per finding with its id, for example `483b1d381.1 | example-org/app | 2026-12-09 | #12 | open`. Cluster ids look like `c1`.
 
 - `summary` shows how many iterations there were and how many were smooth, then ranks the places that caused open findings by count and worst consequence, with their kinds. With `--repo` it ends with a `handoff:` line, the [way in which a cause of that repository is handed over](#handing-over-a-cause), followed by the instructions when there are any. The top of that list is the first thing to change. It also lists what helped, which should survive a cleanup, and names the watched clusters in one line.
-- `findings` lists the findings with their ids, evidence and proposed change, and the note of an addressed one. It shows open ones unless you ask for others. With `--brief` it prints one line per finding (id, repository, consequence, kind, place, the start of the evidence and the cluster), which is enough to sort a long list before you read the evidence of the findings that matter. With `--places` it groups them by place instead, one line per place with the count, the worst consequence, the kinds and the repositories, so the list stays short across all repositories. Only one of `--brief`, `--places` and `--json` can be given.
+- The `outcomes:` line shows each outcome's count and share of all addressed findings, including older ones under `without outcome`. It includes purged findings unless `--since` is used. The `findings:` line counts retained records. The `handed-over clusters:` line counts clusters with status `issue` by recurrence. A shared cluster counts once overall and appears in each repository where it has findings.
+- `findings` lists ids, evidence and proposed changes, plus the outcome and any note for addressed findings. It shows open ones unless you ask for others. With `--brief` it prints one line per finding (id, repository, consequence, kind, place, the start of the evidence, the cluster and the outcome for addressed findings), which is enough to sort a long list before you read the evidence of the findings that matter. With `--places` it groups them by place instead, one line per place with the count, the worst consequence, the kinds and the repositories, so the list stays short across all repositories. Only one of `--brief`, `--places` and `--json` can be given.
 - `kinds` shows how often each kind was chosen, with the share and the day of last use, purged findings included. It shows whether `other` is overused and which kinds nobody chooses.
 - `repos` lists repositories with open findings and shows their open findings, unassigned open findings, due clusters and last feedback day. It ranks repositories by due clusters, then unassigned findings, then open findings, with ties broken by name. A due cluster counts for every listed repository whose findings it holds.
 
 ### Acting on findings
 
-- `address` marks findings as addressed, with an optional note such as the link to the issue that took them over. After recording the note, it deletes addressed findings outside watched clusters once their retention period has passed. It also deletes clusters that are no longer watched, have no findings left and were last updated at least that long ago. The command reports the number of findings removed when it deletes any. Eligible records stay until an `address` call runs. Iterations stay and deleted findings still count toward `kinds`.
+- `address` requires one outcome for the selected findings. Use `handed-over` for a completed hand-over, `resolved` for a cause already fixed, `exception` for accepted effort, `noise` for routine noise and `dismissed` for other findings closed without action. The optional note can hold a reference or the reason. After recording the outcome and any note, it deletes addressed findings outside watched clusters once their retention period has passed. It also deletes clusters that are no longer watched, have no findings left and were last updated at least that long ago. The command reports the number of findings removed when it deletes any. Eligible records stay until an `address` call runs. Iterations stay and deleted findings still count toward `kinds` and the lifetime outcome shares in `summary`.
 - `check` validates the configuration, see [configuration](#configuration).
 
 ### Recurring causes

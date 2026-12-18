@@ -63,11 +63,16 @@ fn addressed_findings_are_marked_and_unknown_ids_are_refused() {
     let ids = two_iterations(&fixture);
     let store = fixture.store();
     let error = store
-        .address(&["nope.1".to_string()], None, DEFAULT_RETENTION_DAYS)
+        .address(
+            &["nope.1".to_string()],
+            "resolved",
+            None,
+            DEFAULT_RETENTION_DAYS,
+        )
         .unwrap_err();
     assert!(error.to_string().contains("unknown finding id: nope.1"));
     store
-        .address(&ids[..1], None, DEFAULT_RETENTION_DAYS)
+        .address(&ids[..1], "resolved", None, DEFAULT_RETENTION_DAYS)
         .unwrap();
     let dataset = store.load().unwrap();
     assert!(dataset.iterations[0].findings[0].addressed);
@@ -80,7 +85,7 @@ fn address_removes_expired_findings_and_keeps_every_iteration() {
     let fixture = Fixture::new();
     let ids = two_iterations(&fixture);
     let store = fixture.store();
-    assert_eq!(store.address(&ids[..1], None, 0).unwrap(), 1);
+    assert_eq!(store.address(&ids[..1], "resolved", None, 0).unwrap(), 1);
     let dataset = store.load().unwrap();
     assert_eq!(dataset.iterations.len(), 2);
     assert_eq!(dataset.iterations[0].findings.len(), 1);
@@ -109,12 +114,18 @@ fn address_only_appends_when_no_findings_or_clusters_are_due() {
         .unwrap();
     let file = fixture.data().join("findings.jsonl");
     let before = fs::read_to_string(&file).unwrap();
-    assert_eq!(store.address(&ids[..1], Some("recent"), 0).unwrap(), 0);
+    assert_eq!(
+        store
+            .address(&ids[..1], "resolved", Some("recent"), 0)
+            .unwrap(),
+        0
+    );
     let after = fs::read_to_string(&file).unwrap();
     let appended = after.strip_prefix(&before).unwrap();
     assert_eq!(appended.lines().count(), 1);
     let record: serde_json::Value = serde_json::from_str(appended).unwrap();
     assert_eq!(record["addressed"], json!(ids[..1]));
+    assert_eq!(record["outcome"], "resolved");
     assert_eq!(record["note"], "recent");
 }
 
@@ -239,7 +250,7 @@ fn address_keeps_the_findings_of_watched_clusters_and_drops_expired_clusters() {
             },
         )
         .unwrap();
-    assert_eq!(store.address(&ids, Some("note"), 0).unwrap(), 1);
+    assert_eq!(store.address(&ids, "resolved", Some("note"), 0).unwrap(), 1);
     let dataset = store.load().unwrap();
     assert_eq!(dataset.clusters.len(), 1);
     let kept = &dataset.iterations[0].findings;
@@ -251,22 +262,27 @@ fn address_keeps_the_findings_of_watched_clusters_and_drops_expired_clusters() {
 // @verifies REQ-0012
 // @verifies REQ-0024
 #[test]
-fn address_tallies_the_kinds_of_the_deleted_findings() {
+fn address_tallies_kinds_and_outcomes_of_deleted_findings() {
     let fixture = Fixture::new();
     let ids = two_iterations(&fixture);
     let store = fixture.store();
-    assert_eq!(store.address(&ids, None, 0).unwrap(), 2);
-    let tally = store.load().unwrap().tally;
-    let count = |kind: &str| tally.iter().find(|t| t.kind == kind).map(|t| t.count);
-    assert_eq!(
-        (count("late-failure"), count("tool-gap")),
-        (Some(1), Some(1))
-    );
+    store
+        .append(&json!({"ts": "2020-01-01T00:00:00Z", "addressed": [&ids[0]]}))
+        .unwrap();
     assert!(
-        tally
-            .iter()
-            .all(|t| t.repo.qualified() == "demo" && t.last.len() == 20)
+        store.load().unwrap().iterations[0].findings[0]
+            .outcome
+            .is_none()
     );
+    assert_eq!(store.address(&ids[1..], "resolved", None, 0).unwrap(), 2);
+    let tally = store.load().unwrap().tally;
+    assert_eq!(tally.len(), 1);
+    assert_eq!(tally[0].repo.qualified(), "demo");
+    assert_eq!(tally[0].kinds["late-failure"].count, 1);
+    assert_eq!(tally[0].kinds["tool-gap"].count, 1);
+    assert!(tally[0].kinds.values().all(|entry| entry.last.len() == 20));
+    assert_eq!(tally[0].outcomes["without outcome"], 1);
+    assert_eq!(tally[0].outcomes["resolved"], 1);
 }
 
 // @verifies REQ-0026
@@ -276,7 +292,7 @@ fn import_adds_unknown_iterations_once_and_ignores_other_lines() {
     let ids = two_iterations(&source);
     source
         .store()
-        .address(&ids[..1], None, DEFAULT_RETENTION_DAYS)
+        .address(&ids[..1], "resolved", None, DEFAULT_RETENTION_DAYS)
         .unwrap();
     watched_cluster(&source, &ids[..1]);
     let mut file = fs::read_to_string(source.data().join("findings.jsonl")).unwrap();
@@ -356,12 +372,17 @@ fn address_keeps_a_finding_until_its_retention_period_has_passed() {
     submit(&mut fixture.server(""), &repo, &json!({"smooth": true})).unwrap();
     let after = fs::read_to_string(&path).unwrap();
     assert_eq!(after.strip_prefix(&before).unwrap().lines().count(), 1);
-    assert_eq!(store.address(&ids[..1], Some("recent"), 365).unwrap(), 1);
+    assert_eq!(
+        store
+            .address(&ids[..1], "resolved", Some("recent"), 365)
+            .unwrap(),
+        1
+    );
     let findings = &store.load().unwrap().iterations;
     let left: Vec<_> = findings.iter().flat_map(|i| &i.findings).collect();
     assert_eq!(left.len(), 1);
     assert!(left[0].addressed && left[0].note == "recent");
-    assert_eq!(store.address(&ids[..1], None, 0).unwrap(), 1);
+    assert_eq!(store.address(&ids[..1], "resolved", None, 0).unwrap(), 1);
 }
 
 // @verifies REQ-0028
@@ -396,14 +417,19 @@ fn address_keeps_a_cluster_with_findings_or_written_within_the_period() {
             },
         )
         .unwrap();
-    assert_eq!(store.address(&ids[..1], Some("issue 7"), 365).unwrap(), 0);
+    assert_eq!(
+        store
+            .address(&ids[..1], "resolved", Some("issue 7"), 365)
+            .unwrap(),
+        0
+    );
     let dataset = store.load().unwrap();
     assert_eq!(dataset.clusters.len(), 2);
     assert_eq!(
         dataset.iterations[0].findings[0].cluster.as_deref(),
         Some(handled.as_str())
     );
-    assert_eq!(store.address(&ids[..1], None, 0).unwrap(), 1);
+    assert_eq!(store.address(&ids[..1], "resolved", None, 0).unwrap(), 1);
     assert_eq!(store.load().unwrap().clusters.len(), 0);
 }
 
@@ -424,7 +450,7 @@ fn address_removes_an_expired_empty_cluster_even_with_no_expired_findings() {
         }))
         .unwrap();
     assert_eq!(store.load().unwrap().clusters.len(), 1);
-    assert_eq!(store.address(&ids[..1], None, 365).unwrap(), 0);
+    assert_eq!(store.address(&ids[..1], "resolved", None, 365).unwrap(), 0);
     assert_eq!(store.load().unwrap().clusters, []);
 }
 
@@ -500,7 +526,12 @@ fn the_tally_of_deleted_findings_keeps_the_host() {
         "group/subgroup/name",
     );
     let store = fixture.store();
-    assert_eq!(store.address(&["new.1".to_string()], None, 0).unwrap(), 1);
+    assert_eq!(
+        store
+            .address(&["new.1".to_string()], "resolved", None, 0)
+            .unwrap(),
+        1
+    );
     let tally = store.load().unwrap().tally;
     assert_eq!(tally.len(), 1);
     assert_eq!(

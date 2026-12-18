@@ -2,8 +2,8 @@ id: REQ-0013
 name: Summary Counts Open Findings
 area: evaluation
 description: >-
-  The summary states the number of iterations, the share of smooth ones and the open and addressed findings, ranks the places that caused open findings by count and worst consequence with their kinds, counts the kinds and consequences, and lists what helped, optionally for one repository.
-rationale: The ranking by place shows which document, tool or rule to change first, and what helped shows what must not be removed.
+  The summary states the number of iterations, the share of smooth ones and the open and addressed findings, ranks the places that caused open findings by count and worst consequence with their kinds, counts the kinds and consequences, and lists what helped, optionally for one repository. It reports counts and whole-percent shares for each outcome among addressed findings, including the share without an outcome. The shares include purged findings from the repository tallies unless --since limits the view to retained findings from the selected iterations. It also counts handed-over clusters with recurrence data as held, calm or returned using the recurrence defined by REQ-0029. A repository's count includes handed-over clusters with findings in that repository, while the overall count includes each cluster once.
+rationale: The ranking by place shows which document, tool or rule to change first, and what helped shows what must not be removed. The outcome shares and recurrence counts show how findings were handled and whether recurring causes came back without assigning a repository a verdict.
 decisions:
 - DEC-0002
 - DEC-0004

@@ -10,7 +10,8 @@ use serde_json::{Value, json};
 use crate::config::{Config, Handoff};
 use crate::identity::{self, Identity};
 use crate::store::{
-    CLUSTER_STATUSES, Cluster, ClusterUpdate, Dataset, Finding, Iteration, UNASSIGNED, WATCHING,
+    CLUSTER_STATUSES, Cluster, ClusterUpdate, Dataset, Finding, Iteration, OUTCOMES, UNASSIGNED,
+    WATCHING, WITHOUT_OUTCOME,
 };
 use crate::tools::{CONSEQUENCES, Server};
 
@@ -287,7 +288,10 @@ pub fn summary(dataset: &Dataset, filter: &Filter) -> String {
         open.len(),
         all.len() - open.len()
     );
-    out.push_str(&watched_line(&standings(dataset, filter)));
+    out.push_str(&outcome_line(dataset, filter, &all));
+    let standings = standings(dataset, filter);
+    out.push_str(&watched_line(&standings));
+    out.push_str(&handoff_recurrence_line(dataset, &standings));
     if !open.is_empty() {
         out.push_str(&open_findings(&open));
     }
@@ -302,6 +306,60 @@ pub fn summary(dataset: &Dataset, filter: &Filter) -> String {
         }
     }
     out
+}
+
+fn outcome_line(dataset: &Dataset, filter: &Filter, findings: &[&Finding]) -> String {
+    let mut counts = BTreeMap::new();
+    for finding in findings.iter().filter(|f| f.addressed) {
+        *counts
+            .entry(finding.outcome.as_deref().unwrap_or(WITHOUT_OUTCOME))
+            .or_default() += 1;
+    }
+    // Historical tallies have no iteration dates to match against --since.
+    if filter.since.is_none() {
+        for tally in dataset
+            .tally
+            .iter()
+            .filter(|t| filter.takes_repository(&t.repo))
+        {
+            for (outcome, count) in &tally.outcomes {
+                *counts.entry(outcome).or_default() += count;
+            }
+        }
+    }
+    let total: usize = counts.values().sum();
+    if total == 0 {
+        return String::new();
+    }
+    let shares: Vec<String> = OUTCOMES
+        .into_iter()
+        .chain([WITHOUT_OUTCOME])
+        .map(|outcome| {
+            let count = counts.get(outcome).copied().unwrap_or_default();
+            format!("{outcome} {count} ({}%)", count * 100 / total)
+        })
+        .collect();
+    format!("outcomes: {}\n", shares.join(", "))
+}
+
+fn handoff_recurrence_line(dataset: &Dataset, standings: &[Standing]) -> String {
+    let mut counts = BTreeMap::new();
+    for recurrence in standings
+        .iter()
+        .filter(|s| s.cluster.status == "issue")
+        .filter_map(|s| Recurrence::of(dataset, s.cluster))
+    {
+        *counts.entry(recurrence.state()).or_insert(0) += 1;
+    }
+    if counts.is_empty() {
+        return String::new();
+    }
+    format!(
+        "handed-over clusters: {} held, {} calm, {} returned\n",
+        counts.get("held").copied().unwrap_or_default(),
+        counts.get("calm").copied().unwrap_or_default(),
+        counts.get("returned").copied().unwrap_or_default()
+    )
 }
 
 /// The findings of one place, with the repositories they came from.
@@ -689,9 +747,11 @@ fn kind_counts(dataset: &Dataset, config: &Config, filter: &Filter) -> Option<Ki
         .iter()
         .filter(|t| filter.takes_repository(&t.repo))
     {
-        let entry = used.entry(&tally.kind).or_default();
-        entry.0 += tally.count;
-        entry.1 = entry.1.max(tally.last.get(..10).unwrap_or(&tally.last));
+        for (kind, tally) in &tally.kinds {
+            let entry = used.entry(kind).or_default();
+            entry.0 += tally.count;
+            entry.1 = entry.1.max(tally.last.get(..10).unwrap_or(&tally.last));
+        }
     }
     for kind in &config.kinds {
         used.entry(&kind.id).or_default();
@@ -837,9 +897,10 @@ pub fn imported(counts: (usize, usize, usize)) -> String {
     )
 }
 
-/// The arguments of `address`: finding ids and an optional `--note TEXT`.
-pub fn address_arguments(args: &[String]) -> Result<(Vec<String>, Option<String>)> {
+/// The arguments of `address`: finding ids, a required `--outcome` and an optional `--note TEXT`.
+pub fn address_arguments(args: &[String]) -> Result<(Vec<String>, &str, Option<String>)> {
     let mut ids = Vec::new();
+    let mut outcome = None;
     let mut note = None;
     let mut args = args.iter();
     while let Some(arg) = args.next() {
@@ -848,6 +909,16 @@ pub fn address_arguments(args: &[String]) -> Result<(Vec<String>, Option<String>
                 Some(text) if !text.is_empty() => note = Some(text.to_string()),
                 _ => bail!("--note needs a text"),
             }
+        } else if arg == "--outcome" {
+            if outcome.is_some() {
+                bail!("give --outcome once");
+            }
+            outcome = Some(
+                args.next()
+                    .filter(|value| !value.starts_with("--"))
+                    .ok_or_else(|| anyhow!("--outcome needs a value"))?
+                    .as_str(),
+            );
         } else if arg.starts_with("--") {
             bail!("unknown option: {arg}");
         } else {
@@ -857,7 +928,11 @@ pub fn address_arguments(args: &[String]) -> Result<(Vec<String>, Option<String>
     if ids.is_empty() {
         bail!("give at least one finding id");
     }
-    Ok((ids, note))
+    Ok((
+        ids,
+        outcome.ok_or_else(|| anyhow!("--outcome is required"))?,
+        note,
+    ))
 }
 
 fn selected<'a>(
@@ -895,6 +970,10 @@ pub fn findings(dataset: &Dataset, filter: &Filter) -> String {
             finding.evidence,
             finding.change
         );
+        if finding.addressed {
+            let outcome = finding.outcome.as_deref().unwrap_or(WITHOUT_OUTCOME);
+            let _ = writeln!(out, "  outcome: {outcome}");
+        }
         if !finding.note.is_empty() {
             let _ = writeln!(out, "  note: {}", finding.note);
         }
@@ -936,6 +1015,10 @@ pub fn findings_brief(dataset: &Dataset, filter: &Filter) -> String {
         );
         if let Some(cluster) = &finding.cluster {
             let _ = write!(out, " | {cluster}");
+        }
+        if finding.addressed {
+            let outcome = finding.outcome.as_deref().unwrap_or(WITHOUT_OUTCOME);
+            let _ = write!(out, " | outcome: {outcome}");
         }
         out.push('\n');
     }
@@ -987,6 +1070,7 @@ pub fn findings_json(dataset: &Dataset, filter: &Filter) -> String {
                 "evidence": finding.evidence,
                 "change": finding.change,
                 "note": finding.note,
+                "outcome": finding.outcome,
                 "cluster": finding.cluster,
             })
         })

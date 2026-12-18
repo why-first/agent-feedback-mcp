@@ -20,8 +20,8 @@ Usage:
   agent-feedback-mcp instructions
       Print the instructions and the description of submit, with the configured kinds and exceptions
   agent-feedback-mcp summary [--repo NAME|PATH] [--since DAY]
-      Count iterations and open findings by place, kind and consequence; with --repo, also print how the review
-      hands over a cause of that repository
+      Show smooth and outcome shares, handed-over cluster recurrence and open finding counts; with --repo, also
+      print how the review hands over a cause of that repository
   agent-feedback-mcp findings [--repo NAME|PATH] [--since DAY] [--status open|addressed|all] [--kind KIND] [--where TEXT] [--cluster ID|none] [--brief|--places|--json]
       List findings with their ids (default: open ones), or with --places their places with counts and repositories
   agent-feedback-mcp clusters [--repo NAME|PATH] [--status watching|issue|exception|closed|all] [--json]
@@ -39,8 +39,8 @@ Usage:
       Add the iterations of a findings file, or of standard input, that are not known yet
   agent-feedback-mcp repos
       List the repositories with open findings
-  agent-feedback-mcp address ID... [--note TEXT]
-      Mark findings as addressed with an optional note, then delete expired findings outside watched clusters
+  agent-feedback-mcp address ID... --outcome handed-over|resolved|exception|noise|dismissed [--note TEXT]
+      Record the outcome and optional note, then delete expired findings outside watched clusters
   agent-feedback-mcp check
       Validate the configuration
   agent-feedback-mcp --version
@@ -166,9 +166,9 @@ fn submit() -> Result<String> {
 }
 
 fn address(args: &[String]) -> Result<String> {
-    let (ids, note) = cli::address_arguments(args)?;
+    let (ids, outcome, note) = cli::address_arguments(args)?;
     let config = Config::load_default()?;
-    let removed = Store::new().address(&ids, note.as_deref(), config.retention_days)?;
+    let removed = Store::new().address(&ids, outcome, note.as_deref(), config.retention_days)?;
     let mut output = format!("addressed {} findings\n", ids.len());
     if removed > 0 {
         writeln!(output, "removed {removed} addressed findings")?;

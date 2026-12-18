@@ -91,6 +91,16 @@ One JSON line per iteration, appended; the same file also holds lines for what y
  "helped":["for_files"]}
 ```
 
+The address record stores the finding IDs, the outcome and any note. A purge appends a tally for each repository whose findings it removed.
+
+```json
+{"ts":"2026-12-11T12:00:00Z","addressed":["5c1a9e0d1.1"],"outcome":"handed-over","note":"https://example.org/issues/7"}
+{"ts":"2027-12-12T12:00:00Z","tally":{"host":"github.com","repo":"example-org/app",
+ "kinds":{"late-failure":{"count":1,"last":"2026-12-11T09:30:00Z"}},"outcomes":{"handed-over":1}}}
+```
+
+Older address records without an outcome and older tallies with only kinds contribute to `without outcome`.
+
 ### Without MCP
 
 Scripts and CI jobs call `agent-feedback-mcp submit` with the same JSON on standard input (exit code 0 `ok`, 3 `disabled`, 1 refused); `instructions` prints what an agent would be told. Findings collected in a job that disappears are moved out by the workflow and merged with `import`; see the README.
@@ -107,7 +117,7 @@ flowchart TD
     scope -- no --> pick["Show up to ten repositories and recommend one from repos"] --> work{"Work to review?"}
     work -- yes --> confirm["You confirm or choose another repository"] --> overview
     work -- no --> close
-    overview["Overview: summary, helped list, clusters line"] --> match
+    overview["Overview: smooth share, outcome shares, cluster counts and helped list"] --> match
     match["Match: clusters of all repositories, handled ones included, against the unassigned findings of all repositories"] --> assign
     assign["Assign findings to known clusters and report the assignments"] --> correct["Apply corrections, using assign none to return findings to the unassigned list"] --> noise["Noise first: count, decision-relevant details and one dismissal decision per block"] --> group
     group["Group by cause and sweep all repositories for each new group"] --> more{"A due cluster or new group left?"}
@@ -143,11 +153,12 @@ For each cluster the skill comes to one conclusion and puts it to you with one r
 | The cluster spans two or more repositories, or the proposed change would add configuration commonly supplied by a shared source, such as a tool pin, lint or format setup, or a workflow | Check the sources the reporting repository already uses, for example through its import and include lists. If a source is meant to supply the change, its repository is the candidate owner. |
 | The element comes from a shared source, such as a library or tool | Look up the repository that owns the shared source. |
 | The change belongs in the reporting repository after checking shared sources, and the element named in `where` is part of that repository | The reporting repository owns the cause. |
-| A `blocked` finding that still stands (a resolved blocker is dismissed) | Hand-over |
+| A `blocked` finding that still stands | Hand-over |
 | A group that resembles two or more earlier dismissals | Exception for the agents, so the reports stop |
 | A due cluster has no `rework` or `blocked` findings | Check whether the reported effort is part of the implementing agent's expected work before recommending a change. If it is, recommend an exception. |
 | A handled cause comes back (`recurrence: returned`) | Report the return. Recommend a stronger change only when the consequences justify it. |
 | Accepted trade-off, decided elsewhere | Exception for the agents in `feedback.yaml` |
+| The cause has already been fixed | Record it as resolved |
 | A one-off | Dismiss |
 | Not a one-off, no solution yet | Watch with a threshold |
 
@@ -172,7 +183,7 @@ stateDiagram-v2
 
 You or the skill can update a cluster's title, description, status and threshold with `cluster set`, keeping its ID and assigned findings. Each update records a new write time. Whether a handled cluster's cause came back is the `recurrence:` line that `clusters --status all` shows for every cluster that is no longer watched: `returned` at the first new finding after the change, `held` once as many iterations passed without one as three times the iterations per hit before the change, `calm` in between. It reports counts and no verdict on whether a change was good (DEC-0009).
 
-When the executable, MCP instructions, `submit` or review skill owns a cause, the skill uses product feedback regardless of the configured hand-over. It records the returned discussion or comment URL as the note for the addressed findings.
+When the executable, MCP instructions, `submit` or review skill owns a cause, the skill uses product feedback regardless of the configured hand-over. It records `handed-over` and uses the returned discussion or comment URL as the note.
 
 ### What happens to a finding
 
@@ -181,16 +192,26 @@ The latest `assign` determines a finding's cluster. Use `assign none ID...` to r
 ```mermaid
 stateDiagram-v2
     [*] --> open: submit
-    open --> addressed: address, with a note such as the reference of the hand-over
+    open --> addressed: address with a required outcome and an optional note
     addressed --> purged: address, once retention_days has elapsed
     purged --> [*]
     note right of purged
-        Iterations stay, kinds stay counted.
+        Iterations stay. The tally keeps kinds and outcomes.
         Findings of watched clusters are kept.
     end note
 ```
 
-`retention_days` defaults to 365. An addressed finding and its note stay readable for at least that long. After writing its note, `address` deletes expired findings outside watched clusters. It also removes clusters that are no longer watched once they have no findings left and their last update is outside the retention period. With `0`, deletion can happen during the same call. Otherwise an eligible record stays until a later `address`.
+`retention_days` defaults to 365. An addressed finding, its outcome and any note stay readable for at least that long. After recording the outcome and any note, `address` deletes expired findings outside watched clusters. It also removes clusters that are no longer watched once they have no findings left and their last update is outside the retention period. With `0`, deletion can happen during the same call. Otherwise an eligible record stays until a later `address`.
+
+| Outcome for `address --outcome` | When the review records it |
+|---|---|
+| `handed-over` | A completed hand-over or a successful product feedback post |
+| `resolved` | The cause has already been fixed |
+| `exception` | The user accepts the reported effort and records an exception |
+| `noise` | The user agrees to dismiss routine noise |
+| `dismissed` | The user closes a finding without action for a reason other than noise |
+
+`findings` shows the outcome for addressed findings. `summary` includes outcome counts and shares among addressed findings alongside the smooth share, overall or for one repository. The outcome shares include purged findings unless the view is limited by `--since`. The current handed-over clusters with recurrence data appear as counts of `held`, `calm` and `returned`. Shared clusters contribute once overall and to each repository where they have findings.
 
 ### Handing over a cause
 
@@ -205,7 +226,7 @@ flowchart LR
     draft --> privacy["Privacy check of every sentence"]
     privacy --> confirm{"You confirm the exact text"}
     confirm -- yes --> carry["Carry out the configured way"]
-    carry --> record["address the findings with the returned reference as note"]
+    carry --> record["address the findings as handed-over with the returned reference as note"]
 ```
 
 | `via` | Precondition, checked only now | What happens | Reference |

@@ -113,6 +113,19 @@ def check_kinds_clusters_and_import(binary: Path, env: dict[str, str], root: Pat
     assert "iterations: 3, smooth: 2" in run(binary, other, "summary"), "the imported findings are evaluated"
 
 
+def check_address(binary: Path, env: dict[str, str], home: Path, identifier: str) -> None:
+    address = ("address", identifier, "--outcome", "handed-over")
+    assert run(binary, env, *address, "--note", "issue 7") == "addressed 1 findings\n"
+    assert "  outcome: handed-over\n  note: issue 7\n" in run(binary, env, "findings", "--status", "addressed")
+    summary = run(binary, env, "summary")
+    assert "findings: 0 open, 1 addressed" in summary and "outcomes: handed-over 1 (100%)" in summary, summary
+    config = home / "feedback.yaml"
+    write(config, config.read_text().replace("retention_days: 365", "retention_days: 0"))
+    assert run(binary, env, *address) == "addressed 1 findings\nremoved 1 addressed findings\n"
+    summary = run(binary, env, "summary")
+    assert "findings: 0 open, 0 addressed" in summary and "outcomes: handed-over 1 (100%)" in summary, summary
+
+
 def main() -> None:
     target = os.environ.get("BUILD_TARGET")
     default_binary = target_directory() / (f"{target}/release/agent-feedback-mcp" if target else "release/agent-feedback-mcp")
@@ -196,13 +209,7 @@ def main() -> None:
         listing = run(binary, env, "findings")
         identifier = listing.split(" | ", 1)[0]
         assert "example-org/demo" in listing and "evidence: waited" in listing, listing
-        assert run(binary, env, "address", identifier, "--note", "issue 7") == "addressed 1 findings\n"
-        assert "  note: issue 7\n" in run(binary, env, "findings", "--status", "addressed"), "note"
-        assert "findings: 0 open, 1 addressed" in run(binary, env, "summary")
-        config = home / "feedback.yaml"
-        write(config, config.read_text().replace("retention_days: 365", "retention_days: 0"))
-        assert run(binary, env, "address", identifier) == "addressed 1 findings\nremoved 1 addressed findings\n"
-        assert "findings: 0 open, 0 addressed" in run(binary, env, "summary")
+        check_address(binary, env, home, identifier)
         check_kinds_clusters_and_import(binary, env, root, home)
         print("[0] summary, findings, address, kinds, clusters, import")
 
