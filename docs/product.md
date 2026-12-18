@@ -109,7 +109,7 @@ flowchart TD
     work -- no --> close
     overview["Overview: summary, helped list, clusters line"] --> match
     match["Match: clusters of all repositories, handled ones included, against the unassigned findings of all repositories"] --> assign
-    assign["Assign findings to known clusters and report the assignments"] --> correct["Apply corrections, using assign none to return findings to the unassigned list"] --> noise["Noise first: noticed singletons, one line each, one yes"] --> group
+    assign["Assign findings to known clusters and report the assignments"] --> correct["Apply corrections, using assign none to return findings to the unassigned list"] --> noise["Noise first: count, decision-relevant details and one dismissal decision per block"] --> group
     group["Group by cause and sweep all repositories for each new group"] --> more{"A due cluster or new group left?"}
     more -- yes --> rec["Present it and recommend one action using the rules below"]
     rec --> answer{"Your answer"}
@@ -131,6 +131,8 @@ The active repository sets the findings to sort in that round. Matching looks at
 `repos` ranks repositories with open findings by due clusters, unassigned findings, open findings and name, in that order. A cluster shared by several repositories counts for each of them using its global due state. After every unassigned finding is assigned, dismissed or deliberately left and every due cluster is decided for the active repository, the skill reports the cluster outcomes and recommends the next repository with work still to review. Taking it starts another round. Declining closes the dialog. With "all", the skill continues until there is no pending work, while still asking for individual decisions.
 
 ### The recommendation
+
+Each noise block and cluster leads with what could change the decision, such as a new cause, a concrete cost or a finding that contradicts an earlier exception. The skill summarizes routine findings in a noise block with their count, names individual findings when their details matter, and says what dismissal would discard before asking once for the block. It shows at most five items at a time.
 
 For each cluster the skill comes to one conclusion and puts it to you with one reason; it names a doubt only when it has a concrete one. The rules it applies:
 
