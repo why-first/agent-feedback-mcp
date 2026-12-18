@@ -1,0 +1,13 @@
+shell=sh
+enable=all
+external-sources=true
+source-path=SCRIPTDIR
+
+# Style: braces are redundant for unambiguous variable names.
+disable=SC2250
+# Style: variables with no special characters do not need quotes.
+disable=SC2248
+# Substitutions and conditions can safely consume the status of harmless pipelines.
+disable=SC2312
+# Functions called in conditions do not rely on set -e.
+disable=SC2310

@@ -146,6 +146,7 @@ read_body() {
 validate_label() {
   case $2 in
   '' | [!a-zA-Z0-9]* | *[!a-zA-Z0-9._+/\ -]* | *' ') fail "$1 must be a public, single-line label" ;;
+  *) : ;;
   esac
 }
 
@@ -169,6 +170,7 @@ set_attribution() {
   version=${version_output#agent-feedback-mcp }
   case $version in
   '' | [!0-9]* | *[!a-zA-Z0-9.+-]*) fail 'Could not determine the Agent Feedback MCP version' ;;
+  *) : ;;
   esac
 
   attribution=$(printf '\n\nWritten by %s · Agent Feedback MCP %s\n.' "$author" "$version")
@@ -229,6 +231,7 @@ show | comment)
   [ "$1" != show ] || [ "$#" -eq 2 ] || usage
   case $2 in
   '' | 0* | *[!0-9]*) fail 'A positive discussion number is required' ;;
+  *) : ;;
   esac
   [ "${#2}" -le 10 ] 2>/dev/null && [ "$2" -le 2147483647 ] 2>/dev/null ||
     fail 'The discussion number is out of range'
@@ -259,6 +262,8 @@ new | comment)
   case $action in
   new) new_discussion "$target" ;;
   comment) comment_on_discussion "$target" ;;
+  *) usage ;;
   esac
   ;;
+*) usage ;;
 esac

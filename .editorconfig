@@ -8,6 +8,8 @@ insert_final_newline = true
 trim_trailing_whitespace = true
 indent_style = space
 indent_size = 2
+shell_variant = posix
+simplify = true
 
 # Markdown: trailing double-space is a hard line break
 [*.md]
