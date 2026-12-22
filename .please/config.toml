@@ -63,7 +63,7 @@ ref = "e3950830d34b6de16fcded62061bdabdad2143e5"
 [[imports]]
 git = "https://github.com/christianpflugradt/repository-catalog.git"
 path = "rulesets/shell"
-ref = "e3950830d34b6de16fcded62061bdabdad2143e5"
+ref = "219ecce6ab02acf81c363ed3db31f85f6569c440"
 
 [[adapter_imports]]
 id = "gemini-flash-lite"

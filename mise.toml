@@ -6,7 +6,7 @@ include = [
   "git::https://github.com/why-first/why-rules.git//rulesets/why/mise.toml?ref=fc6cc3647372822c7c58675f2b90df5fb895b8f1",
   "git::https://github.com/christianpflugradt/repository-catalog.git//rulesets/python/mise.toml?ref=e3950830d34b6de16fcded62061bdabdad2143e5",
   "git::https://github.com/christianpflugradt/repository-catalog.git//rulesets/rust/mise.toml?ref=e3950830d34b6de16fcded62061bdabdad2143e5",
-  "git::https://github.com/christianpflugradt/repository-catalog.git//rulesets/shell/mise.toml?ref=e3950830d34b6de16fcded62061bdabdad2143e5",
+  "git::https://github.com/christianpflugradt/repository-catalog.git//rulesets/shell/mise.toml?ref=219ecce6ab02acf81c363ed3db31f85f6569c440",
 ]
 
 [task_config]
