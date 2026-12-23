@@ -1,0 +1,13 @@
+id: REQ-0040
+name: The Review Records Outcomes
+area: evaluation
+description: >-
+  Every address records the review outcome: noise for routine noise, dismissed for other findings closed without action, resolved for a cause already fixed, exception for accepted effort and handed-over for a completed hand-over. Watched findings stay open.
+  Findings submitted as fixed_here are already resolved. The review may consult them among addressed findings.
+rationale: >-
+  A recorded outcome shows later what happened to a finding and keeps resolved ones from being reviewed again.
+decisions:
+- DEC-0005
+- DEC-0003
+test_exemption: >-
+  The steps and choices are carried out by the agent and user in the review dialog.

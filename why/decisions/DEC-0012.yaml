@@ -1,11 +1,11 @@
 id: DEC-0012
-name: Machine and Setup Problems Are Reportable Friction
+name: Significance Is Taught in the Instructions, Including Setup Problems
 context: >-
-  DEC-0011 excluded machine and user setup problems. These problems can cost agents time across repositories, and excluding them hides how often they occur and where to fix them.
+  Findings that the review dismisses are noise, and the dismissals collected so far are dominated by findings that cost no real effort and by blockers that had been resolved since. A field such as recurs, in which the agent says whether a finding will come back, would sort them for the review, but it adds to every submission and agents tend to answer yes. A filter in the server was ruled out by DEC-0003. Problems of the machine or of the user's setup can cost agents time across repositories, and excluding them hides how often they occur and where to fix them.
 decision: >-
-  Report machine and setup problems under the same significance criteria as other friction. In where, name the tool, setting or resource that needs to change, for example shell PATH or container VM disk. Use the existing field to identify the setup cause. This supersedes only the exclusion of machine and setup problems in DEC-0011.
-  The review routes a setup cause to the repository that defines the setup when the user names one. Otherwise, it presents the cluster to the user without an issue.
+  The instructions explain the purpose of the feedback and what is worth reporting, in a short paragraph: a person decides what to change in documents, rules, tools or setup; report what the next agent in the repository would likely hit too, including machine and setup problems, under the same significance criteria as other friction; do not report own slips, or what cost no real effort unless it shows a wrong document or rule. The consequence noticed and the smooth iteration stay. Whether it works is read from the share of findings that the review dismisses, and the setup fingerprint of DEC-0010 tells iterations before and after the change apart.
+  For a setup problem, where names the tool, setting or resource that needs to change, for example shell PATH or container VM disk. The existing field identifies the setup cause. The review routes a setup cause to the repository that defines the setup when the user names one. Otherwise, it presents the cluster to the user without an issue.
 rationale: >-
-  Naming the setup element lets the review recognize the same cause across repositories and route it to a place that can fix it. A separate field or category would add work to submissions without improving that routing.
+  The agent is the only one who knows at the moment of writing whether something was a slip or a trait of the repository, and a few lines of purpose cost less than a field in every call and less than reviewing noise. The risk is that agents report too little, which the rate of smooth iterations and the fingerprint make visible instead of hiding it. Naming the setup element lets the review recognize the same cause across repositories and route it to a place that can fix it. A separate field or category would add work to submissions without improving that routing.
 supersedes:
 - DEC-0011

@@ -1,0 +1,12 @@
+id: REQ-0039
+name: The Review Attributes a Cause Across Repositories
+area: evaluation
+description: >-
+  Before creating a cluster, the review skill checks unassigned findings across repositories, names the repositories where the cause occurs and assigns the matching findings to the same cluster.
+  Before assigning ownership to the reporting repository, the skill checks the shared sources it already uses when a cluster spans two or more repositories or the proposed change would add configuration commonly supplied by a shared source. A source meant to supply that change makes its repository the candidate owner, even when the finding names a local file.
+rationale: >-
+  Evidence of a shared cause is caught before findings are grouped, and the change lands in the repository that can make it.
+decisions:
+- DEC-0005
+test_exemption: >-
+  The steps and choices are carried out by the agent and user in the review dialog.

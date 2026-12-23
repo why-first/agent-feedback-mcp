@@ -287,7 +287,7 @@ flowchart TD
 | [DEC-0008](../why/decisions/DEC-0008.yaml) | Addressing findings also removes records whose retention period has passed. |
 | [DEC-0009](../why/decisions/DEC-0009.yaml) | A handled cause is judged by its return, not by a verdict. |
 | [DEC-0010](../why/decisions/DEC-0010.yaml) | Every iteration records the version and the setup it was collected under. |
-| [DEC-0011](../why/decisions/DEC-0011.yaml) | Significance is taught in the instructions, not asked for in a field. |
+| [DEC-0012](../why/decisions/DEC-0012.yaml) | Significance, setup problems included, is taught in the instructions, not asked for in a field. |
 | [DEC-0013](../why/decisions/DEC-0013.yaml) | The hand-over of a cause is configuration with presets and a free-form way. |
 | [DEC-0014](../why/decisions/DEC-0014.yaml) | A repository is the host and full path of its remote, with the host stored apart. |
 
