@@ -1,5 +1,5 @@
 use std::fmt::Write as _;
-use std::io::{self, BufReader, Read};
+use std::io::{self, Read};
 use std::process::ExitCode;
 
 use agent_feedback_mcp::cli::{self, Filter};
@@ -154,7 +154,7 @@ fn main() -> ExitCode {
 
 fn serve() -> Result<()> {
     let mut server = Server::new(Config::load_default()?, Store::new());
-    mcp::serve(&mut server, BufReader::new(io::stdin()), io::stdout())?;
+    mcp::serve(&mut server, io::stdin().lock(), io::stdout())?;
     Ok(())
 }
 
